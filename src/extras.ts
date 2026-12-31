@@ -1,0 +1,46 @@
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { fetch as nativeFetch } from "@tauri-apps/plugin-http";
+import type { Anime } from "./services/anipm";
+
+export function slide(kind: "page" | "hero", direction: number, update: () => void) {
+  if (!document.startViewTransition || document.querySelector(".app.reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
+  const root = document.documentElement;
+  root.dataset.vt = kind; root.dataset.dir = direction < 0 ? "back" : "next";
+  void document.startViewTransition(() => flushSync(update)).finished.finally(() => { delete root.dataset.vt; });
+}
+
+export function useRanked() {
+  const [lists, set] = useState<{ popular: Anime[]; top: Anime[] }>({ popular: [], top: [] });
+  useEffect(() => {
+    const f = "id title{english romaji} format status seasonYear averageScore episodes genres description(asHtml:false) coverImage{extraLarge} bannerImage";
+    fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{popular:Page(perPage:12){media(type:ANIME,sort:POPULARITY_DESC,isAdult:false){${f}}} top:Page(perPage:12){media(type:ANIME,sort:SCORE_DESC,isAdult:false){${f}}}}` }) })
+      .then(r => r.json()).then(({ data }) => {
+        const map = (m: any): Anime => ({ anilistId: m.id, title: m.title.english || m.title.romaji, format: m.format, status: m.status, year: m.seasonYear, score: m.averageScore ? m.averageScore / 10 : null, episodes: m.episodes ? { total: m.episodes, sub: 0, dub: 0 } : undefined, genres: m.genres, synopsis: m.description, poster: m.coverImage.extraLarge, banner: m.bannerImage });
+        set({ popular: data.popular.media.map(map), top: data.top.media.map(map) });
+      }).catch(e => console.warn("Ranked lists failed", e));
+  }, []);
+  return lists;
+}
+
+const KINDS: Record<string, string> = { "filler": "FILLER", "mixed canon/filler": "MIXED", "anime canon": "ANIME ORIGINAL" };
+export function useFiller(title?: string) {
+  const [kinds, set] = useState<Record<number, string>>({});
+  useEffect(() => {
+    let alive = true; set({});
+    if (!title) return;
+    const slug = title.toLowerCase().replace(/['’:.!?]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    nativeFetch(`https://www.animefillerlist.com/shows/${slug}`).then(async r => {
+      if (!r.ok) return;
+      const page = new DOMParser().parseFromString(await r.text(), "text/html");
+      const found: Record<number, string> = {};
+      page.querySelectorAll('tr[id^="eps-"]').forEach(row => {
+        const kind = KINDS[row.querySelector(".Type")?.textContent?.trim().toLowerCase() || ""];
+        if (kind) found[Number(row.querySelector(".Number")?.textContent)] = kind;
+      });
+      if (alive) set(found);
+    }).catch(e => console.warn("Filler list failed", e));
+    return () => { alive = false; };
+  }, [title]);
+  return kinds;
+}

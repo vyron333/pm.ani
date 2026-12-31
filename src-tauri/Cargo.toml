@@ -1,0 +1,21 @@
+[package]
+name = "ani-pm-client"
+version = "0.1.0"
+description = "Unofficial local-first anime desktop library and player"
+authors = ["you"]
+edition = "2021"
+
+[lib]
+name = "ani_pm_client"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+tauri = { version = "2.13.1", features = ["devtools"] }
+tauri-plugin-drpc = "0.1.6"
+tauri-plugin-http = "2.10.0"
+tauri-plugin-opener = "2.7.3"
