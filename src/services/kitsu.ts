@@ -62,7 +62,7 @@ export async function getKitsuEpisodes(anilistId: number): Promise<KitsuEpisodeM
   const resources: KitsuEpisodeResource[] = [];
   let pageCount = 0;
   while (nextUrl && pageCount < 12) {
-    const page = await kitsuGet<KitsuEpisodesResponse>(nextUrl);
+    const page: KitsuEpisodesResponse = await kitsuGet<KitsuEpisodesResponse>(nextUrl);
     resources.push(...(page.data || []));
     nextUrl = page.links?.next || null;
     pageCount += 1;
