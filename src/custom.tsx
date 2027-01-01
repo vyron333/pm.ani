@@ -1,6 +1,6 @@
 import { Select } from "./Select";
 export type Custom = Record<string, string>;
-export const ACCENTS: Record<string, string> = { dark: "#8eb8ff", light: "#3565d6", midnight: "#6ea8ff", oled: "#ffffff", ocean: "#38bdf8", rose: "#fb7185", forest: "#4ade80", sunset: "#fb923c", nord: "#88c0d0", grape: "#a78bfa", mocha: "#d9a066", crimson: "#f0616d", aurora: "#4ade80" };
+export const ACCENTS: Record<string, string> = { dark: "#9b78f5", light: "#3565d6", midnight: "#6ea8ff", oled: "#b79cff", ocean: "#38bdf8", rose: "#fb7185", forest: "#4ade80", sunset: "#fb923c", nord: "#88c0d0", grape: "#a78bfa", mocha: "#d9a066", crimson: "#f0616d", aurora: "#4ade80" };
 
 const STOPS = [[4, 127, 16, 24], [5.5, 180, 58, 22], [6.2, 230, 122, 24], [7, 240, 204, 40], [8, 54, 156, 68], [9, 10, 88, 42]];
 export function ratingStyle(score: number) {
@@ -11,7 +11,7 @@ export function ratingStyle(score: number) {
 }
 
 const COLORS = [["bg", "Background"], ["sidebar", "Top bar"], ["surface", "Cards and panels"], ["text", "Main text"], ["muted", "Secondary text"], ["accent", "Accent"], ["particles", "Particles"], ["glow", "Text glow"]];
-const RANGES: [string, string, number, number, number, number][] = [["radius", "Corner roundness", 0, 32, 1, 18], ["count", "Particle amount", 10, 200, 10, 70], ["size", "Particle size", .5, 3, .25, 1], ["speed", "Particle speed", .25, 3, .25, 1], ["browse", "Browse titles per row", 4, 9, 1, 7], ["home", "Home titles per row", 3, 6, 1, 6], ["hero", "Banner slide seconds", 4, 20, 1, 8]];
+const RANGES: [string, string, number, number, number, number][] = [["radius", "Corner roundness", 0, 32, 1, 18], ["count", "Particle amount", 10, 200, 10, 70], ["size", "Particle size", .5, 3, .25, 1.25], ["speed", "Particle speed", .25, 3, .25, 1], ["browse", "Browse titles per row", 4, 9, 1, 7], ["home", "Home titles per row", 3, 6, 1, 6], ["hero", "Banner slide seconds", 4, 20, 1, 8]];
 
 export function customVars(c: Custom) {
   const v: Record<string, string> = {};
@@ -41,7 +41,6 @@ export function Customize({ value, onChange }: { value: Custom; onChange: (v: Cu
           const rangeValue = k === "home" ? Math.min(6, Math.max(3, Number(value[k]) || base)) : value[k] || base;
           return <label key={k}><span>{label}</span><small>{rangeValue}</small><input type="range" min={min} max={max} step={step} value={rangeValue} onChange={e => set(k, e.target.value)} /></label>;
         })}
-        <label><span>Falling shape</span><small /><Select value={value.shape || "dots"} onChange={e => set("shape", e.target.value)}><option value="dots">Dots</option><option value="snow">Snow</option><option value="snowflakes">Snowflakes</option><option value="hearts">Hearts</option><option value="rain">Rain</option></Select></label>
         <label><span>Font</span><small /><Select value={value.font || ""} onChange={e => set("font", e.target.value)}><option value="">Default</option><option value="Georgia, serif">Serif</option><option value="ui-rounded, 'Nunito', system-ui">Rounded</option><option value="ui-monospace, monospace">Monospace</option></Select></label>
       </div>
       <button className="library-button st-reset" onClick={() => onChange({})}>Reset everything to theme defaults</button>

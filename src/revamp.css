@@ -85,7 +85,7 @@ html,body{min-width:0!important}
 .boot b{display:block;height:100%;background:#fff;transform-origin:left;transition:transform .35s}
 @keyframes spin{50%{transform:rotate(180deg) scale(.8)}to{transform:rotate(360deg)}}
 #root .app.stage-boot *,#root .app.stage-paint *{transition:none!important}
-#root .app.first :not(.hero-dots *){animation:none!important}
+#root .app.first :not(.hero-dots *,.ob-slide,.ob-drift,.ob-planet,.ob-swap){animation:none!important}
 #root .app.reduce-motion *,#root .app.reduce-motion{animation-duration:1ms!important;animation-delay:0s!important;transition-duration:1ms!important}
 @media(prefers-reduced-motion:reduce){#root *,#root .app,.boot,.boot *{animation-duration:1ms!important;animation-delay:0s!important;transition-duration:1ms!important}}
 /* fixes after visual check */

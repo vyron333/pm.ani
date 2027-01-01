@@ -1,0 +1,61 @@
+.ob-solar-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:24px;align-items:start}
+.ob-sky{position:relative;width:min(100%,calc(100vh - 150px),820px);min-width:0;aspect-ratio:1;justify-self:center;border-radius:50%;container-type:inline-size;
+ background:radial-gradient(circle,color-mix(in srgb,var(--ob-accent) 20%,transparent),transparent 48%),radial-gradient(1px 1px at 20px 30px,#fff8 50%,transparent 51%) 0 0/97px 113px,radial-gradient(1px 1px at 60px 80px,#fff5 50%,transparent 51%) 0 0/151px 131px}
+.ob-ring{position:absolute;left:50%;top:50%;translate:-50% -50%;border:1px solid #ffffff1c;border-radius:50%}
+.ob-ring.on{border-color:var(--ob-accent);box-shadow:0 0 18px color-mix(in srgb,var(--ob-accent) 40%,transparent)}
+#root .ob-sun{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:2;display:grid;place-content:center;justify-items:center;width:24%;aspect-ratio:1;padding:0;border:0;border-radius:50%;color:#170b2e;
+ background:radial-gradient(circle at 38% 32%,#fff 0 18%,#e5d8ff 42%,#9b78f5 78%,#6236c9);box-shadow:0 0 30px #b79cff,0 0 90px #7c4ddc}
+#root .ob-sun[aria-pressed="true"]{outline:2px solid #fff;outline-offset:7px}
+.ob-sun small{font-size:clamp(10px,1.8cqw,13px);font-weight:800}.ob-sun b{font:700 clamp(26px,7cqw,54px)/1 var(--ob-display)}.ob-sun span{font-size:clamp(9px,1.5cqw,12px);font-weight:700}
+.ob-drift{position:absolute;inset:0;pointer-events:none;animation:ob-revolve var(--period) linear infinite}
+@keyframes ob-revolve{to{rotate:-360deg}}
+@keyframes ob-upright{to{rotate:360deg}}
+#root .ob-planet{position:absolute;translate:-50% -50%;z-index:3;display:grid;justify-items:center;gap:3px;padding:0;border:0;background:none;color:var(--ob-text);pointer-events:auto;animation:ob-upright var(--period) linear infinite}
+/* Hold still while a planet is aimed at, so it can be clicked. */
+.ob-sky:has(.ob-planet:hover,.ob-planet:focus-visible) :is(.ob-drift,.ob-planet){animation-play-state:paused}
+.ob-body{display:grid;place-items:center;width:calc((6.4 + var(--size) * 2.4) * 1cqw);min-width:32px;aspect-ratio:1;border-radius:50%;font:700 clamp(12px,2.3cqw,18px) var(--ob-display);font-style:normal;transition:scale .2s}
+.ob-body.p0,.ob-body.p4{background:radial-gradient(circle at 32% 28%,#fff,#bba8ee 55%,#5b468f);color:#160c2c}
+.ob-body.p1,.ob-body.p5{background:radial-gradient(circle at 32% 28%,#b99cff,#6d3fd0 55%,#241150);color:#fff}
+.ob-body.p2,.ob-body.p6{background:radial-gradient(circle at 32% 28%,#d8d6df,#716d7e 55%,#221f2b);color:#fff}
+.ob-body.p3{background:radial-gradient(circle at 32% 28%,#8d6be0,#3b2377 55%,#10091f);color:#fff}
+.ob-body.p5{position:relative}.ob-body.p5:after{content:"";position:absolute;width:160%;height:36%;border:2px solid #d6c8ff99;border-radius:50%;rotate:-20deg}
+.ob-planet>span{display:flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;background:#000c;font-size:11px;font-weight:600;white-space:nowrap;color:#fff}
+.ob-planet em{font-style:normal;color:#c4adff}
+.ob-planet:hover .ob-body{scale:1.12}
+.ob-planet[aria-pressed="true"] .ob-body{scale:1.15;box-shadow:0 0 0 3px #000,0 0 0 5px #fff,0 0 28px var(--ob-accent)}
+.ob-panel{position:sticky;top:20px;display:flex;flex-direction:column;max-height:calc(100vh - 40px);min-height:420px;border:1px solid var(--ob-line);border-radius:16px;background:var(--ob-panel);overflow:hidden}
+.ob-panel>header{display:flex;justify-content:flex-start;align-items:end;gap:12px;padding:18px;border-bottom:1px solid var(--ob-line)}
+.ob-panel>header small{font-size:11px;font-weight:700;color:var(--ob-accent)}.ob-panel>header h2{margin:4px 0 0;font:700 19px var(--ob-display)}.ob-panel>header b{margin-left:auto;font-size:12px;color:var(--ob-muted);white-space:nowrap}
+.ob-panel ol{list-style:none;margin:0;padding:8px;overflow-y:auto}
+.ob-panel li{animation:ob-rise .35s ease both}
+#root .ob-panel li button{display:grid;grid-template-columns:68px 54px 1fr;gap:12px;align-items:center;width:100%;padding:8px;border:0;border-radius:10px;background:none;color:var(--ob-text);text-align:left}
+#root .ob-panel li button:hover{background:var(--ob-panel2)}
+.ob-panel time{display:grid;font-size:12px;font-weight:700}.ob-panel time small{font-size:10px;font-weight:500;color:var(--ob-muted)}
+.ob-panel img,.ob-panel .ob-noart{width:54px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;background:var(--ob-panel2)}
+.ob-panel li button>span:last-child{display:grid;gap:4px;min-width:0}.ob-panel strong{font-size:13px;line-height:1.35}.ob-panel li button>span>small{font-size:11px;color:var(--ob-muted)}
+.ob-panel .ob-skeletons,.ob-panel .ob-state{padding:18px}
+@media(max-width:1180px){.ob-solar-layout{grid-template-columns:1fr}.ob-sky{width:min(100%,660px)}.ob-panel{position:static;max-height:none}}
+@media(max-width:520px){.ob-planet>span{font-size:9px;padding:1px 5px}}
+
+/* Switching planets: the day slides in from the side you travelled, and its planet spins into place. */
+.ob-swap{display:flex;flex-direction:column;min-height:0;animation:ob-warp .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ob-warp{from{opacity:0;transform:translateX(calc(var(--turn) * 60px)) scale(.97)}}
+.ob-orb.ob-body,.ob-orb.sunny{flex:none;width:46px;min-width:46px;height:46px;border-radius:50%;animation:ob-arrive .7s cubic-bezier(.2,.9,.2,1.2) both}
+.ob-orb.sunny{background:radial-gradient(circle at 38% 32%,#fff 0 18%,#e5d8ff 42%,#9b78f5 78%,#6236c9);box-shadow:0 0 22px #9b78f5}
+@keyframes ob-arrive{from{scale:0;rotate:calc(var(--turn) * -200deg)}}
+.ob-planet[aria-pressed="true"] .ob-body{animation:ob-burst .8s ease-out}
+@keyframes ob-burst{from{box-shadow:0 0 0 3px #000,0 0 0 5px #fff,0 0 0 0 var(--ob-accent)}to{box-shadow:0 0 0 3px #000,0 0 0 30px #fff0,0 0 28px var(--ob-accent)}}
+.ob-solar{overflow-x:clip}
+
+.ob-days{display:none}
+@media(max-width:700px){
+ .ob-sky{width:100%;margin:14px 0}
+ #root .ob-panel{padding:14px 12px}
+ .ob-planet>span{display:none}
+ .ob-sky:has(.ob-planet:active) :is(.ob-drift,.ob-planet){animation-play-state:paused}
+ .ob-days{display:flex;gap:6px;overflow-x:auto;min-width:0}
+ #root .ob-days button{flex:1 0 46px;display:grid;justify-items:center;padding:7px 0;border:1px solid var(--ob-line);border-radius:10px;background:var(--ob-panel);color:var(--ob-muted);font-size:10px}
+ .ob-days b{font-size:16px;color:var(--ob-text)}
+ #root .ob-days button[aria-pressed="true"]{border-color:var(--ob-accent);background:var(--ob-panel2)}
+ #root .ob-panel li button{grid-template-columns:58px 44px 1fr;gap:8px}.ob-panel img,.ob-panel .ob-noart{width:44px}
+}

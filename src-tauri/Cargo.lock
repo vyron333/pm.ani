@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "ani-pm-client"
-version = "0.1.0"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",

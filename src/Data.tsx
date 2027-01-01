@@ -3,7 +3,7 @@ import { ownKeys } from "./storage";
 import { invoke } from "@tauri-apps/api/core";
 
 // Sign-in tokens and app keys never go into a backup.
-const safe = (k: string) => /^(ani-pm|pm-ani)-/.test(k) && !/token|secret|client|verifier|state|oauth|profile/i.test(k);
+const safe = (k: string) => /^(ani-pm|pm-ani)-/.test(k) && !/api-cache|filler:|token|secret|client|verifier|state|oauth|profile/i.test(k);
 
 export function DataSettings() {
   const [status, setStatus] = useState("");
@@ -11,11 +11,11 @@ export function DataSettings() {
 
   async function save() {
     const data = Object.fromEntries(ownKeys().filter(safe).map(k => [k, localStorage.getItem(k)]));
-    const contents = JSON.stringify({ app: "ani.pm", version: 1, data }, null, 2);
+    const contents = JSON.stringify({ app: "ORBIT", version: 1, data }, null, 2);
     try { setStatus(`Saved to ${await invoke<string>("save_backup", { contents })}`); }
     catch (e) {
       if ("__TAURI_INTERNALS__" in window) return setStatus(`Export failed: ${e}`);
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([contents])); a.download = "ani-pm-backup.json"; a.click(); setStatus("Backup downloaded.");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([contents])); a.download = "orbit-backup.json"; a.click(); setStatus("Backup downloaded.");
     }
   }
   async function read(file?: File) {
@@ -23,7 +23,7 @@ export function DataSettings() {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed.app !== "ani.pm") throw new Error("This is not an ani.pm backup.");
+      if (parsed.app !== "ani.pm" && parsed.app !== "ORBIT") throw new Error("This backup file is not compatible with ORBIT.");
       const entries = Object.entries(parsed.data).filter(([k, v]) => safe(k) && typeof v === "string") as [string, string][];
       for (const [k, v] of entries) if (/library|progress|completed|custom$|look/.test(k) && /^\s*[[{]/.test(v)) JSON.parse(v);
       if (!entries.length) throw new Error("The backup is empty.");

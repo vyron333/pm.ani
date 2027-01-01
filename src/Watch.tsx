@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "./platform";
 import type { Anime, SeriesDetails } from "./services/anipm";
 import { Episodes, plain, useSynopsis } from "./Episodes";
 import { StatusCircle } from "./Status";
@@ -96,7 +96,7 @@ export function Watch(p: Props) {
             <button aria-pressed={ambient} onClick={toggleAmbient}><Icon name="glow" />Ambient mode</button>
             <button aria-pressed={p.skipFiller} onClick={() => p.setSkipFiller(!p.skipFiller)}><Icon name="skip" />Skip fillers</button>
             <span />
-            <button onClick={() => void openUrl("https://github.com/vyron333/pm.ani/issues")}><Icon name="flag" />Report a problem</button>
+            <button onClick={() => void openUrl("https://github.com/vyron333/pm.ani/issues")}><Icon name="flag" />Report playback issue</button>
           </div>
         </div>
         <h2>{p.episode}. {ep?.title || `Episode ${p.episode}`}</h2>

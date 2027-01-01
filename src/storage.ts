@@ -1,43 +1,61 @@
-// Each profile gets its own copy of the app's saved data (library, progress, settings, sign-ins).
-export type User = { id: string; name: string; pfp: string };
-export const MAX_PROFILES = 5;
-const LIST = "anipm-profiles", ACTIVE = "anipm-active";
-const CACHES = ["pm-ani-api-cache:", "pm-ani-filler:", "pm-ani-synopsis:"];
-const SHARED = ["ani-pm-profile", "ani-pm-mal-client", "ani-pm-mal-secret"];
-const personal = (k: string) => /^(ani-pm|pm-ani)-/.test(k) && !SHARED.includes(k) && !CACHES.some(p => k.startsWith(p));
+/**
+ * One local ORBIT library, without an in-app profile system.
+ * Older builds stored each local profile under u:<profile-id>:<key>. On first
+ * launch, migrate the active profile first, then any remaining profile keys
+ * that do not conflict, preserving the existing device data.
+ */
 
-const { getItem: read, setItem: write, removeItem: drop } = Storage.prototype;
-const active = sessionStorage.getItem(ACTIVE);
-const scoped = (store: Storage, k: string) => active && store === localStorage && personal(k) ? `u:${active}:${k}` : k;
+// Cached catalogue data can fill the storage limit. It downloads again, so drop it first.
+const CACHE = "pm-ani-api-cache:";
+const clearCache = () => Object.keys(localStorage).filter(k => k.startsWith(CACHE)).forEach(k => localStorage.removeItem(k));
 
-// A full localStorage must never crash the app: drop re-downloadable caches, then retry.
-function safeWrite(store: Storage, key: string, value: string) {
-  try { write.call(store, key, value); return; } catch { /* full */ }
-  for (const k of Object.keys(store)) if (CACHES.some(p => k.startsWith(p))) drop.call(store, k);
-  try { write.call(store, key, value); } catch (error) { console.warn(`Could not save ${key}`, String(error)); }
+// A full store must never crash the app: make room and try once more.
+const write = Storage.prototype.setItem;
+Storage.prototype.setItem = function (key: string, value: string) {
+  try { write.call(this, key, value); }
+  catch {
+    clearCache();
+    try { write.call(this, key, value); } catch (error) { console.warn("Could not save", key, error); }
+  }
+};
+
+/** Moves one value without needing room for two copies. Keeps the old one if it cannot. */
+function move(from: string, to: string) {
+  const value = localStorage.getItem(from);
+  if (value === null) return;
+  localStorage.removeItem(from);
+  try { write.call(localStorage, to, value); }
+  catch { write.call(localStorage, from, value); }
 }
-Storage.prototype.getItem = function (k) { return read.call(this, scoped(this, k)); };
-Storage.prototype.setItem = function (k, v) { safeWrite(this, scoped(this, k), v); };
-Storage.prototype.removeItem = function (k) { drop.call(this, scoped(this, k)); };
 
-export const profiles = (): User[] => { try { return JSON.parse(localStorage.getItem(LIST) || "[]"); } catch { return []; } };
-export const current = () => profiles().find(u => u.id === active);
-/** The active profile's keys under their normal names (used by backup). */
-export const ownKeys = () => Object.keys(localStorage).filter(k => k.startsWith(`u:${active}:`)).map(k => k.slice(`u:${active}:`.length));
-export function choose(id: string | null) {
-  if (id) sessionStorage.setItem(ACTIVE, id); else sessionStorage.removeItem(ACTIVE);
-  location.reload();
-}
-export function saveProfile(user: User) {
-  const list = profiles(), exists = list.some(u => u.id === user.id);
-  if (!exists && !list.length) // the first profile inherits everything saved before profiles existed
-    for (const k of Object.keys(localStorage).filter(personal)) {
-      const value = read.call(localStorage, k)!;
-      drop.call(localStorage, k); safeWrite(localStorage, `u:${user.id}:${k}`, value);
+function migrateLegacyProfiles() {
+  const active = sessionStorage.getItem("anipm-active");
+  let ids: string[] = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem("anipm-profiles") || "[]");
+    if (Array.isArray(saved)) ids = saved.map((item: { id?: unknown }) => typeof item?.id === "string" ? item.id : "").filter(Boolean);
+  } catch { /* malformed legacy profile index */ }
+  const order = [...new Set([...(active ? [active] : []), ...ids])];
+  const legacyKeys = Object.keys(localStorage).filter(key => key.startsWith("u:"));
+  if (legacyKeys.length) clearCache();
+  for (const id of order) {
+    const prefix = `u:${id}:`;
+    for (const oldKey of legacyKeys.filter(key => key.startsWith(prefix))) {
+      const key = oldKey.slice(prefix.length);
+      if (key && localStorage.getItem(key) === null) move(oldKey, key);
     }
-  localStorage.setItem(LIST, JSON.stringify(exists ? list.map(u => u.id === user.id ? user : u) : [...list, user].slice(0, MAX_PROFILES)));
+  }
+  // Retire extra profile copies, but never one that still has nowhere to go.
+  for (const oldKey of legacyKeys) {
+    const key = oldKey.replace(/^u:[^:]*:/, "");
+    if (localStorage.getItem(key) !== null) localStorage.removeItem(oldKey);
+  }
+  localStorage.removeItem("anipm-profiles");
+  sessionStorage.removeItem("anipm-active");
 }
-export function deleteProfile(id: string) {
-  for (const k of Object.keys(localStorage)) if (k.startsWith(`u:${id}:`)) drop.call(localStorage, k);
-  localStorage.setItem(LIST, JSON.stringify(profiles().filter(u => u.id !== id)));
-}
+
+try { migrateLegacyProfiles(); }
+catch (error) { console.warn("Could not move old profile data", error); }
+
+/** All local keys, used by the backup exporter. */
+export const ownKeys = () => Object.keys(localStorage);

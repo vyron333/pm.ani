@@ -1,7 +1,7 @@
 [package]
 name = "ani-pm-client"
-version = "0.1.0"
-description = "Unofficial local-first anime desktop library and player"
+version = "0.3.3"
+description = "ORBIT local-first anime desktop application"
 authors = ["you"]
 edition = "2021"
 

@@ -1,7 +1,7 @@
 import { fadeOut } from "./fade";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { fetch as nativeFetch } from "@tauri-apps/plugin-http";
+import { nativeFetch } from "./platform";
 import type { Anime } from "./services/anipm";
 import { resilientFetch } from "./services/resilient";
 
@@ -16,14 +16,14 @@ export function slide(kind: "page" | "hero", direction: number, update: () => vo
 }
 
 export function useRanked() {
-  const [lists, set] = useState<{ popular: Anime[]; top: Anime[] }>({ popular: [], top: [] });
+  const [lists, set] = useState<{ popular: Anime[]; top: Anime[]; loading: boolean; error: string }>({ popular: [], top: [], loading: true, error: "" });
   useEffect(() => {
     const f = "id title{english romaji} format status seasonYear averageScore episodes genres description(asHtml:false) coverImage{extraLarge} bannerImage";
     resilientFetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{popular:Page(perPage:12){media(type:ANIME,sort:POPULARITY_DESC,isAdult:false){${f}}} top:Page(perPage:12){media(type:ANIME,sort:SCORE_DESC,isAdult:false){${f}}}}` }) })
       .then(r => r.json()).then(({ data }) => {
         const map = (m: any): Anime => ({ anilistId: m.id, title: m.title.english || m.title.romaji, format: m.format, status: m.status, year: m.seasonYear, score: m.averageScore ? m.averageScore / 10 : null, episodes: m.episodes ? { total: m.episodes, sub: 0, dub: 0 } : undefined, genres: m.genres, synopsis: m.description, poster: m.coverImage.extraLarge, banner: m.bannerImage });
-        set({ popular: data.popular.media.map(map), top: data.top.media.map(map) });
-      }).catch(e => console.warn("Ranked lists failed", e));
+        set({ popular: data.popular.media.map(map), top: data.top.media.map(map), loading: false, error: "" });
+      }).catch(e => { console.warn("Ranked lists failed", e); set({ popular: [], top: [], loading: false, error: "AniList is not responding. Restart the app in a minute." }); });
   }, []);
   return lists;
 }

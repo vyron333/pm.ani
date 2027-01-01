@@ -39,7 +39,13 @@ export async function getTitleLogo(id: number) {
   return (await zip(id))?.images?.find(image => image.coverType?.toLowerCase() === "clearlogo")?.url || null;
 }
 
-export async function getEpisodeMeta(id: number, numbers: number[], malId?: number | null) {
+function plainText(html?: string | null) {
+  if (!html) return undefined;
+  const text = new DOMParser().parseFromString(html.replace(/<br\s*\/?>|<\/p>/gi, "\n"), "text/html").body.textContent || "";
+  return text.replace(/\[Written by MAL Rewrite\]/gi, "").replace(/\n{3,}/g, "\n\n").trim() || undefined;
+}
+
+export async function getEpisodeMeta(id: number, numbers: number[], malId?: number | null, early?: (found: Map<number, EpMeta>) => void) {
   const found = new Map<number, EpMeta>();
   const fill = (n: number, extra: EpMeta) => {
     const entry: any = found.get(n) || {};
@@ -49,8 +55,9 @@ export async function getEpisodeMeta(id: number, numbers: number[], malId?: numb
   const data = await zip(id);
   for (const n of numbers) {
     const e = data?.episodes?.[String(n)];
-    if (e) fill(n, { title: e.title?.en || e.title?.["x-jat"], synopsis: e.overview || e.summary, thumbnail: e.image, aired: e.airDate || e.airdate });
+    if (e) fill(n, { title: e.title?.en || e.title?.["x-jat"], synopsis: plainText(e.overview || e.summary), thumbnail: e.image, aired: e.airDate || e.airdate });
   }
+  if (found.size) early?.(new Map([...found].map(([n, value]) => [n, { ...value }])));
   if (numbers.some(n => !found.get(n)?.synopsis || !found.get(n)?.thumbnail))
     for (const e of (await kitsu(id)) || []) fill(e.number, { title: e.title || undefined, synopsis: e.synopsis || undefined, thumbnail: e.thumbnail || undefined, aired: e.aired || undefined });
   if (malId && numbers.some(n => !found.get(n)?.title))

@@ -103,7 +103,7 @@ async fn anilist_login(app: tauri::AppHandle, url: String) -> Result<(), String>
 #[tauri::command]
 fn save_backup(app: tauri::AppHandle, contents: String) -> Result<String, String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
-    let path = app.path().download_dir().map_err(|e| e.to_string())?.join(format!("ani-pm-backup-{stamp}.json"));
+    let path = app.path().download_dir().map_err(|e| e.to_string())?.join(format!("orbit-backup-{stamp}.json"));
     std::fs::write(&path, contents).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
 }
@@ -156,10 +156,9 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_localhost::Builder::new(APP_PORT).build())
+        .plugin(tauri_plugin_localhost::Builder::new(if cfg!(debug_assertions) { 1422 } else { APP_PORT }).build())
         .setup(|app| {
             // Video embeds reject the tauri:// page address, so release builds load from localhost, as dev does.
             if !cfg!(debug_assertions) {

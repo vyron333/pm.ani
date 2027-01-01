@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 
-const BLOCKS = ".dock,.featured-hero>.backdrop,.featured-copy>*,.featured-arrows,.hero-dots,.section-heading,.lc-home>header,.lc,.sc-wrap,.cw-wrap,.home-side>*,.dx-side>*,.dx-main>:not(.dx-episodes),.dx-episodes>*,.releases>header,.cal-day,.library-status-tabs,.settings-page>*,.st-card,.browse-filter-panel,.browse-results-heading,.wp-grid>*>*";
+const BLOCKS = ".featured-arrows,.hero-dots,.section-heading,.lc-home>header,.lc,.sc-wrap,.cw-wrap,.home-side>*,.dx-side>*,.dx-main>:not(.dx-episodes),.dx-episodes>*,.ob-head,.ob-shelf,.ob-lead,.ob-toolbar,.ob-group,.ob-filters,.wp-grid>*>*";
 
 /** Reveals the page from the top down: each visual row fades and settles in after the one above it. */
 export function useTextReveal(view: string, ready: boolean) {
@@ -21,9 +21,9 @@ export function useTextReveal(view: string, ready: boolean) {
       for (const { el, box } of blocks) {
         if (box.top - top > 24) { row++; top = box.top; }
         seen.add(el);
-        const move = el.querySelector("iframe") ? {} : { translate: "0 -18px" };
+        const move = el.querySelector("iframe") ? {} : { translate: "0 24px" };
         el.animate([{ opacity: 0, ...move }, { opacity: 1, ...(move.translate ? { translate: "0 0" } : {}) }],
-          { duration: 600, delay: Math.min(row * 130, 1400), easing: "cubic-bezier(.22,.8,.24,1)", fill: "backwards" });
+          { duration: 750, delay: Math.min(row * 90, 900), easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" });
       }
     };
     run();

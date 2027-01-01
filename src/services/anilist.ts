@@ -21,7 +21,7 @@ query (
     ) {
       id idMal title { romaji english native } format status seasonYear averageScore
       episodes duration genres tags { name rank isMediaSpoiler }
-      studios(isMain: true) { nodes { name } }
+      studios(isMain: true) { nodes { id name } }
       description(asHtml: false) coverImage { extraLarge large } bannerImage trailer { id site } siteUrl
     }
   }
@@ -35,7 +35,7 @@ query ($id: Int!) {
     format status seasonYear averageScore episodes duration genres
     tags { name rank isMediaSpoiler }
     streamingEpisodes { title thumbnail url }
-    studios(isMain: true) { nodes { name } }
+    studios(isMain: true) { nodes { id name } }
     description(asHtml: false)
     coverImage { extraLarge large }
     bannerImage siteUrl trailer { id site } season
@@ -54,7 +54,7 @@ type AniListMedia = {
   genres?: string[];
   tags?: { name: string; rank: number; isMediaSpoiler?: boolean }[];
   streamingEpisodes?: { title: string; thumbnail?: string; url?: string }[];
-  studios?: { nodes?: { name: string }[] };
+  studios?: { nodes?: { id: number; name: string }[] };
   description?: string | null; coverImage?: { extraLarge?: string; large?: string };
   bannerImage?: string | null; relations?: { edges?: { relationType: string; node: AniListMedia & { type?: string } }[] }; recommendations?: { nodes?: { mediaRecommendation?: AniListMedia & { isAdult?: boolean } | null }[] }; characters?: { edges?: { role: string; node: { name: { full: string }; image?: { medium?: string } }; voiceActors?: { name: { full: string } }[] }[] }; trailer?: { id?: string | null; site?: string | null } | null; siteUrl?: string;
 };
@@ -76,6 +76,7 @@ function mapMedia(m: AniListMedia): Anime {
     tags: (m.tags || []).filter(t => !t.isMediaSpoiler).map(t => ({ name: t.name, rank: t.rank })),
     streamingEpisodes: m.streamingEpisodes || [],
     studios: m.studios?.nodes?.map(s => s.name) || [],
+    studioLinks: m.studios?.nodes || [],
     synopsis: m.description || "",
     poster: m.coverImage?.extraLarge || m.coverImage?.large || null,
     banner: m.bannerImage || null,
@@ -94,7 +95,7 @@ async function graphql<T>(query: string, variables: Record<string, unknown>): Pr
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query, variables }),
   });
-  const response = await send().catch(async () => { await new Promise(done => setTimeout(done, 2500)); return send(); });
+  const response = await send();
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.errors?.length) {
     throw new Error(payload?.errors?.[0]?.message || `AniList request failed (${response.status})`);
@@ -165,26 +166,27 @@ query ($page: Int!, $from: Int!, $to: Int!) {
         id idMal
         title { romaji english native }
         format status seasonYear averageScore episodes duration genres
-        studios(isMain: true) { nodes { name } }
+        studios(isMain: true) { nodes { id name } }
         description(asHtml: false)
         coverImage { extraLarge large }
-        bannerImage siteUrl
+        bannerImage siteUrl isAdult
       }
     }
   }
 }`;
 
-export async function getUpcomingAiring(days = 7): Promise<UpcomingAiring[]> {
-  const now = Math.floor(Date.now() / 1000);
-  const data = await graphql<{ Page: { airingSchedules: { airingAt: number; timeUntilAiring: number; episode: number; media: AniListMedia }[] } }>(
-    AIRING_QUERY,
-    { page: 1, from: now, to: now + days * 86400 },
-  );
-  return (data.Page.airingSchedules || []).map(item => ({
-    airingAt: item.airingAt,
-    timeUntilAiring: item.timeUntilAiring,
-    episode: item.episode,
-    anime: mapMedia(item.media),
+type AiringRow = { airingAt: number; timeUntilAiring: number; episode: number; media: AniListMedia & { isAdult?: boolean } };
+
+/** Every episode airing in [from, to), following AniList's 50-per-page paging. */
+export async function getAiring(from: number, to: number): Promise<UpcomingAiring[]> {
+  const rows: AiringRow[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const data = await graphql<{ Page: { pageInfo: { hasNextPage: boolean }; airingSchedules: AiringRow[] } }>(AIRING_QUERY, { page, from: from - 1, to });
+    rows.push(...(data.Page.airingSchedules || []));
+    if (!data.Page.pageInfo.hasNextPage) break;
+  }
+  return rows.filter(row => row.media && !row.media.isAdult).map(item => ({
+    airingAt: item.airingAt, timeUntilAiring: item.timeUntilAiring, episode: item.episode, anime: mapMedia(item.media),
   }));
 }
 
@@ -192,8 +194,8 @@ export async function getAiredRecently() {
   const now = Math.floor(Date.now() / 1000);
   const data = await graphql<{ Page: { airingSchedules: { airingAt: number; episode: number; media: AniListMedia }[] } }>(
     AIRING_QUERY.replace("sort: TIME", "sort: TIME_DESC"), { page: 1, from: now - 3 * 86400, to: now });
-  return data.Page.airingSchedules.slice(0, 24).map(item => {
+  return data.Page.airingSchedules.filter(item => !(item.media as { isAdult?: boolean }).isAdult).slice(0, 24).map(item => {
     const m = mapMedia(item.media);
-    return { anilistId: m.anilistId, title: m.title, poster: m.poster, thumbnail: m.banner, episode: item.episode, sub: true, dub: false, addedAt: new Date(item.airingAt * 1000).toISOString(), runtimeSeconds: m.durationMinutes ? m.durationMinutes * 60 : null };
+    return { anilistId: m.anilistId, title: m.title, poster: m.poster, thumbnail: m.banner, episode: item.episode, sub: false, dub: false, addedAt: new Date(item.airingAt * 1000).toISOString(), runtimeSeconds: m.durationMinutes ? m.durationMinutes * 60 : null };
   });
 }

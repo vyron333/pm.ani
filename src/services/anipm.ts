@@ -23,6 +23,7 @@ export interface Anime {
   episodes?: EpisodeCounts;
   genres?: string[];
   studios?: string[];
+  studioLinks?: { id: number; name: string }[];
   adult?: boolean;
   synopsis?: string | null;
   poster?: string | null;
@@ -87,22 +88,22 @@ async function request<T>(path: string): Promise<ApiEnvelope<T>> {
   const contentType = response.headers.get("content-type") || "";
   if (!response.ok) {
     const body = contentType.includes("json") ? await response.json().catch(() => null) : null;
-    throw new Error(body?.error?.message || `ANI.PM API error: ${response.status}`);
+    throw new Error(body?.error?.message || `Catalog service error: ${response.status}`);
   }
   if (!contentType.includes("json")) {
-    throw new Error("ANI.PM returned a non-JSON response. The request may have been blocked.");
+    throw new Error("The catalog returned a non-JSON response. The request may have been blocked.");
   }
   const result = (await response.json()) as ApiEnvelope<T>;
-  if (result.error) throw new Error(result.error.message || "ANI.PM API request failed.");
+  if (result.error) throw new Error(result.error.message || "Catalog request failed.");
   return result;
 }
 
-// AniList stands in whenever ANI.PM's catalogue is down or empty.
+// AniList stands in whenever the catalog is down or empty.
 async function withFallback<T>(path: string, fallback: () => Promise<T[]>): Promise<T[]> {
   try {
     const { data } = await request<T[]>(path);
     if (Array.isArray(data) && data.length) return data;
-  } catch (error) { console.warn("ANI.PM unavailable, using AniList", error); }
+  } catch (error) { console.warn("Catalog unavailable, using AniList", error); }
   return fallback();
 }
 export const getTrending = () => withFallback<Anime>("/top?range=week&limit=18&adult=0", async () => (await getAniListCatalogue(1, "", { sort: "TRENDING" })).items.slice(0, 18));

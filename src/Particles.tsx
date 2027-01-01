@@ -6,11 +6,12 @@ function sprite(shape: string, color: string) {
   const g = c.getContext("2d")!; g.fillStyle = g.strokeStyle = color; g.lineCap = "round";
   if (shape === "hearts") { g.beginPath(); g.moveTo(16, 28); g.bezierCurveTo(-8, 12, 6, -4, 16, 9); g.bezierCurveTo(26, -4, 40, 12, 16, 28); g.fill(); }
   else if (shape === "snowflakes") { g.lineWidth = 2; g.translate(16, 16); for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -14); g.moveTo(-4, -12); g.lineTo(0, -8); g.lineTo(4, -12); g.stroke(); g.rotate(Math.PI / 3); } }
+  else if (shape === "stars") { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 6 : 15; g.lineTo(16 + r * Math.cos(a), 16 + r * Math.sin(a)); } g.fill(); }
   else if (shape === "rain") g.fillRect(0, 0, 32, 32);
   else { g.beginPath(); g.arc(16, 16, shape === "snow" ? 9 : 15, 0, 7); if (shape === "snow") { g.shadowColor = color; g.shadowBlur = 7; } g.fill(); }
   return c;
 }
-const SPEED: Record<string, number> = { dots: 28, snow: 40, snowflakes: 32, hearts: 30, rain: 650 };
+const SPEED: Record<string, number> = { stars: 22, dots: 28, snow: 40, snowflakes: 32, hearts: 30, rain: 650 };
 
 export function Particles({ color, count, size: scale, speed, shape }: { color: string; count: number; size: number; speed: number; shape: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -35,8 +36,8 @@ export function Particles({ color, count, size: scale, speed, shape }: { color: 
         ctx.setTransform(1, 0, rain ? .12 : 0, 1, x, y);
         if (rain) ctx.drawImage(image, 0, 0, Math.max(1, s * .6), s * 10);
         else {
-          if (shape === "snowflakes") ctx.rotate(now / 2500 + d.p);
-          const w = s * (shape === "dots" ? 2 : shape === "snow" ? 4.5 : 6);
+          if (shape === "snowflakes" || shape === "stars") ctx.rotate(now / 2500 + d.p);
+          const w = s * (shape === "dots" ? 3 : shape === "snow" ? 4.5 : 6);
           ctx.drawImage(image, -w / 2, -w / 2, w, w);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);

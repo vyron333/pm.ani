@@ -1,5 +1,5 @@
 import { DEFAULT_MAL_CLIENT_SECRET } from "../config";
-import { fetch as nativeFetch } from "@tauri-apps/plugin-http";
+import { nativeFetch } from "../platform";
 import type { Anime } from "./anipm";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";

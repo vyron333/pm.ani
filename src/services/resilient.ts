@@ -13,7 +13,9 @@ function cacheKey(input: RequestInfo | URL, init?: RequestInit) {
   return PREFIX + method + ":" + url + (body ? ":" + body : "");
 }
 
-export async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+const RETRY_MS = [2000, 8000, 20000, 40000]; // AniList blocks for about a minute after its limit
+
+export async function resilientFetch(input: RequestInfo | URL, init?: RequestInit, attempt = 0): Promise<Response> {
   const key = cacheKey(input, init);
   const canCache = !init?.signal && (!init?.method || init.method.toUpperCase() === "GET" || Boolean(init.body));
   try {
@@ -44,6 +46,11 @@ export async function resilientFetch(input: RequestInfo | URL, init?: RequestIni
           return new Response(cached.body, { status: cached.status || 200, headers: { "Content-Type": cached.contentType || "application/json", "X-AniPM-Cache": "stale-fallback" } });
         }
       } catch { /* ignore invalid or unavailable cache */ }
+    }
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.startsWith("https://graphql.anilist.co") && !init?.signal && attempt < RETRY_MS.length) {
+      await new Promise(done => setTimeout(done, RETRY_MS[attempt]));
+      return resilientFetch(input, init, attempt + 1);
     }
     throw error;
   }

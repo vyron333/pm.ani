@@ -1,146 +1,192 @@
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { setHideFromCapture } from "./platform";
 import { ACCENTS, Customize, type Custom } from "./custom";
 import { DataSettings } from "./Data";
 import { SiteLogo } from "./parts";
+import { usePref } from "./prefs";
 
 export type Theme = "dark" | "light" | "midnight" | "oled" | "custom" | "ocean" | "rose" | "forest" | "sunset" | "nord" | "grape" | "mocha" | "crimson" | "aurora";
-export type SettingsTab = "Appearance" | "Accounts" | "Discord";
-type Look = { glass: boolean; glow: boolean };
+export const VERSION = "0.3.3";
+const SECTIONS = ["Appearance", "Playback", "AniList", "MyAnimeList", "Discord", "Local Data", "Application Information"] as const;
+export type SettingsTab = typeof SECTIONS[number];
 type Set<T> = (value: T | ((old: T) => T)) => void;
-
+type Look = { glass: boolean; glow: boolean };
+export type Service = { connected: boolean; name?: string; connect: () => void; disconnect: () => void; importNow: () => void; progress: boolean; setProgress: Set<boolean> };
 type Props = {
   tab: SettingsTab; setTab: (tab: SettingsTab) => void;
   appearance: {
-    theme: Theme; setTheme: Set<Theme>; custom: Custom; setCustom: (v: Custom) => void;
+    theme: Theme; setTheme: Set<Theme>; custom: Custom; setCustom: (v: Custom) => void; accent: string;
     customBackground: string; setCustomBackground: Set<string>; customAccent: string; setCustomAccent: Set<string>;
     reducedMotion: boolean; setReducedMotion: Set<boolean>; showAnimeLogo: boolean; setShowAnimeLogo: Set<boolean>;
     trailers: boolean; setTrailers: Set<boolean>; look: Look; setLook: Set<Look>; particles: boolean; setParticles: Set<boolean>;
   };
-  accounts: {
-    syncProgressEnabled: boolean; setSyncProgressEnabled: Set<boolean>; syncBusy: boolean; syncStatus: string;
-    anilistConnected: boolean; anilistName?: string; connectAniList: () => void; disconnectAniList: () => void; syncAniListNow: () => void;
-    malConnected: boolean; beginMalLogin: () => void; disconnectMal: () => void; syncMalNow: () => void;
-    aniPmConnected: boolean; aniPmLoginBusy: boolean; aniPmLoginStatus: string;
-    connectAniPm: (identifier: string, password: string) => Promise<void>;
-  };
-  discord: { enabled: boolean; setEnabled: Set<boolean>; connected: boolean; status: string };
+  playback: { blur: boolean; setBlur: Set<boolean>; skipFiller: boolean; setSkipFiller: Set<boolean> };
+  anilist: Service; mal: Service; syncBusy: boolean; syncStatus: string;
+  discord: { enabled: boolean; setEnabled: Set<boolean>; status: string };
 };
 
-// Background and panel colour of each preset, as defined in the theme stylesheets.
-const PRESETS: [Theme, string, string, string][] = [
-  ["dark", "Graphite", "#0b0d12", "#1b1f2a"], ["light", "Light", "#eef2f8", "#ffffff"], ["midnight", "Midnight blue", "#080f1d", "#101e33"],
-  ["oled", "OLED black", "#000000", "#121212"], ["ocean", "Ocean", "#0b1520", "#122334"], ["rose", "Rose", "#1b1118", "#2d1b28"],
-  ["forest", "Forest", "#101812", "#1b2b20"], ["sunset", "Sunset", "#1c1412", "#33221c"], ["nord", "Nord", "#242933", "#2b303b"],
-  ["grape", "Grape", "#140d22", "#1e1433"], ["mocha", "Mocha", "#17110e", "#241b16"], ["crimson", "Crimson", "#140709", "#220d11"],
+const THEMES: [Theme, string, string, string][] = [
+  ["dark", "Orbit black", "#000000", "#0e0c14"], ["oled", "Pure OLED", "#000000", "#080808"], ["grape", "Deep purple", "#0e0819", "#1a1030"],
+  ["midnight", "Midnight", "#080f1d", "#101e33"], ["light", "Light", "#f3f1f8", "#ffffff"], ["ocean", "Ocean", "#0b1520", "#122334"],
+  ["rose", "Rose", "#1b1118", "#2d1b28"], ["forest", "Forest", "#101812", "#1b2b20"], ["sunset", "Sunset", "#1c1412", "#33221c"],
+  ["nord", "Nord", "#242933", "#2b303b"], ["mocha", "Mocha", "#17110e", "#241b16"], ["crimson", "Crimson", "#140709", "#220d11"],
   ["aurora", "Aurora", "#06151a", "#0c232a"], ["custom", "Custom", "", ""],
 ];
+const SWATCHES = ["#9b78f5", "#7c4dff", "#c4a7ff", "#ffffff", "#6ea8ff", "#38bdf8", "#4ade80", "#fb7185"];
 
-const ICONS: Record<SettingsTab, string> = {
-  Appearance: "M12 3a9 9 0 100 18c1.5 0 2-1 1.5-2s0-2.5 1.5-2.5h2.5A3.5 3.5 0 0021 13c0-5.5-4-10-9-10zM7.5 11.5h.01M10.5 7.5h.01M15 8h.01",
-  Accounts: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-6 8-6s8 2 8 6",
-  Discord: "M4 6h16v11H9l-5 4z",
-};
-
-export function DiscordMark() {
-  return <svg className="discord-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.7 5.2a18.4 18.4 0 0 0-4.5-1.4l-.6 1.2a16.8 16.8 0 0 0-5.2 0l-.6-1.2a18.4 18.4 0 0 0-4.5 1.4C1.5 9.4.7 13.5 1.1 17.5a18.2 18.2 0 0 0 5.5 2.8l1.2-2a11.8 11.8 0 0 1-1.9-.9l.5-.4a13 13 0 0 0 11.2 0l.5.4a11.8 11.8 0 0 1-1.9.9l1.2 2a18.2 18.2 0 0 0 5.5-2.8c.5-4.7-.8-8.8-3.2-12.3ZM8.8 14.9c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z" /></svg>;
+function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return <section className="ob-group"><header><h3>{title}</h3>{note && <p>{note}</p>}</header><div>{children}</div></section>;
+}
+function Row({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return <div className="ob-row"><div><strong>{title}</strong>{note && <span>{note}</span>}</div>{children}</div>;
+}
+function Switch({ title, note, on, set }: { title: string; note?: string; on: boolean; set: (v: boolean) => void }) {
+  return <Row title={title} note={note}><button type="button" role="switch" aria-checked={on} aria-label={title} className="ob-switch" onClick={() => set(!on)}><i /></button></Row>;
+}
+function Choice({ title, note, value, set, options }: { title: string; note?: string; value: string; set: (v: string) => void; options: [string, string][] }) {
+  return <Row title={title} note={note}><div className="ob-seg" role="group" aria-label={title}>{options.map(([v, label]) => <button key={v} aria-pressed={value === v} onClick={() => set(v)}>{label}</button>)}</div></Row>;
+}
+function PrefSwitch({ k, fallback, ...rest }: { k: string; fallback: "true" | "false"; title: string; note?: string }) {
+  const [value, set] = usePref(k, fallback);
+  return <Switch {...rest} on={value === "true"} set={v => set(String(v))} />;
 }
 
-function Card({ title, note, children, className = "" }: { title: string; note?: string; children: ReactNode; className?: string }) {
-  return <section className={`st-card ${className}`}><header><h2>{title}</h2>{note && <p>{note}</p>}</header>{children}</section>;
+function Account({ site, service: s, busy, status }: { site: "AniList" | "MyAnimeList"; service: Service; busy: boolean; status: string }) {
+  const slug = site === "AniList" ? "anilist" : "mal";
+  return <>
+    <div className={`ob-account ${s.connected ? "on" : ""}`}>
+      <SiteLogo name={site} />
+      <div><strong>{s.connected ? "Connected" : "Not connected"}</strong><span>{s.connected ? s.name ? `Signed in as @${s.name}` : `${site} access is saved on this device.` : `Sign in on ${site}'s own page. No ORBIT account is needed.`}</span></div>
+      {s.connected ? <><button className="ob-btn ghost" onClick={s.connect}>Reconnect</button><button className="ob-btn ghost" onClick={s.disconnect}>Disconnect</button></>
+        : <button className="ob-btn" onClick={s.connect}>Connect</button>}
+    </div>
+    {status && <p className="ob-note" role="status">{status}</p>}
+    <Group title="List import" note="Merges your list into the local library. Imported titles stay if you disconnect.">
+      <Row title={`Import from ${site}`}><button className="ob-btn" disabled={!s.connected || busy} onClick={s.importNow}>{busy ? "Working…" : "Import now"}</button></Row>
+      <PrefSwitch k={`pm-ani-import-launch-${slug}`} fallback="false" title="Import when ORBIT starts" note="Refresh this list each time the app opens." />
+    </Group>
+    <Group title="Progress synchronization">
+      <Switch title={`Send watch progress to ${site}`} note="Updates your list when an episode counts as watched." on={s.progress} set={s.setProgress} />
+      <p className="ob-note">Changing a title's status or score by hand is always sent to connected services.</p>
+    </Group>
+  </>;
 }
-function Row({ title, note, children }: { title: ReactNode; note: string; children: ReactNode }) {
-  return <div className="st-row"><div><strong>{title}</strong><span>{note}</span></div>{children}</div>;
+
+const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(2)} MB`;
+const isCache = (k: string) => /^pm-ani-(api-cache|filler):/.test(k) || /synopsis|meta-cache/.test(k);
+const GROUPS: [string, (k: string) => boolean][] = [
+  ["Library and favorites", k => /^ani-pm-(library|favorites)$/.test(k)],
+  ["Progress and history", k => /^ani-pm-(progress|completed|history|positions)$/.test(k)],
+  ["Cached catalog data", isCache],
+  ["Sign-ins and preferences", () => true],
+];
+
+function CaptureSwitch() {
+  const [on, set] = useState(() => localStorage.getItem("orbit-hide-capture") === "true");
+  const [failed, setFailed] = useState(false);
+  const change = (v: boolean) => setHideFromCapture(v)
+    .then(() => { localStorage.setItem("orbit-hide-capture", String(v)); set(v); setFailed(false); }, () => setFailed(true));
+  return <Switch title="Hide from screen capture" note={failed ? "Could not change this setting." : "Hides the whole window. Does not work with most screen sharing on macOS 15 or later."} on={on} set={v => void change(v)} />;
 }
-function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: () => void }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} className="st-switch" onClick={onChange}><i /></button>;
+
+function LocalData() {
+  const [, refresh] = useState(0);
+  const [confirm, setConfirm] = useState("");
+  const keys = Object.keys(localStorage);
+  const taken = new Set<string>();
+  const usage = GROUPS.map(([label, test]) => {
+    const mine = keys.filter(k => !taken.has(k) && test(k));
+    mine.forEach(k => taken.add(k));
+    return [label, mine.reduce((n, k) => n + (k.length + (localStorage.getItem(k)?.length || 0)) * 2, 0), mine.length] as const;
+  });
+  const clearCache = () => { keys.filter(isCache).forEach(k => localStorage.removeItem(k)); refresh(n => n + 1); };
+  const erase = (id: string, names: string[]) => {
+    if (confirm !== id) return setConfirm(id);
+    names.forEach(k => localStorage.removeItem(k)); location.reload();
+  };
+  return <>
+    <Group title="Storage">{usage.map(([label, bytes, n]) => <Row key={label} title={label} note={`${n} ${n === 1 ? "item" : "items"}`}><b>{size(bytes)}</b></Row>)}</Group>
+    <Group title="Cache"><Row title="Clear cached catalog data" note="It downloads again when needed. Your library is not touched."><button className="ob-btn ghost" onClick={clearCache}>Clear cache</button></Row></Group>
+    <Group title="Backup and restore"><DataSettings /></Group>
+    <Group title="Erase from this device" note="These cannot be undone. Export a backup first.">
+      <Row title="Watch progress and history"><button className="ob-btn danger" onClick={() => erase("progress", ["ani-pm-progress", "ani-pm-completed", "ani-pm-history", "ani-pm-positions"])}>{confirm === "progress" ? "Confirm erase" : "Erase"}</button></Row>
+      <Row title="Local library and favorites" note="Lists on AniList and MyAnimeList stay as they are."><button className="ob-btn danger" onClick={() => erase("library", ["ani-pm-library", "ani-pm-favorites"])}>{confirm === "library" ? "Confirm erase" : "Erase"}</button></Row>
+    </Group>
+  </>;
 }
-const Badge = ({ on }: { on: boolean }) => <span className={`st-badge ${on ? "on" : ""}`}>{on ? "Connected" : "Not connected"}</span>;
 
-export function Settings({ tab, setTab, appearance: a, accounts: c, discord: d }: Props) {
-  const [aniPmEmail, setAniPmEmail] = useState("");
-  const [aniPmPassword, setAniPmPassword] = useState("");
-
-  async function submitAniPmLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await c.connectAniPm(aniPmEmail, aniPmPassword);
-    setAniPmPassword("");
-  }
-
-  return <section className="other-page settings-page">
-    <h1>Settings</h1>
-    <div className="st-layout">
-      <nav className="st-nav" aria-label="Settings sections">
-        {(["Appearance", "Accounts", "Discord"] as const).map(name => <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => setTab(name)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>{name}
-        </button>)}
-      </nav>
-      <div className="st-body">
+export function Settings({ tab, setTab, appearance: a, playback: p, anilist, mal, syncBusy, syncStatus, discord }: Props) {
+  const [audio, setAudio] = usePref("ani-pm-default-audio", "sub");
+  const [threshold, setThreshold] = usePref("ani-pm-watched-at", "75");
+  return <section className="ob-page ob-settings">
+    <header className="ob-head"><div><h1>Settings</h1></div></header>
+    <div className="ob-split">
+      <nav className="ob-tabs" aria-label="Settings sections">{SECTIONS.map(name => <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => setTab(name)}><span>{name}</span></button>)}</nav>
+      <div className="ob-split-body" key={tab}>
+        <h2 className="ob-sub">{tab}</h2>
         {tab === "Appearance" && <>
-          <Card title="Theme" note="Pick a preset.">
-            <div className="st-themes">{PRESETS.map(([value, label, bg, surface]) => {
-              const custom = value === "custom";
-              const colors: CSSProperties & { "--p-bg": string; "--p-surface": string; "--p-accent": string } = { "--p-bg": custom ? a.customBackground : bg, "--p-surface": custom ? `color-mix(in srgb, ${a.customBackground} 84%, white)` : surface, "--p-accent": custom ? a.customAccent : ACCENTS[value] };
-              return <button key={value} className="st-theme" aria-pressed={a.theme === value} onClick={() => a.setTheme(value)}>
-                <span className="st-preview" style={colors} aria-hidden="true"><i /><i /><i /><i /><i /></span>
-                <strong>{label}</strong>
-              </button>;
+          <Group title="Theme">
+            <div className="ob-themes">{THEMES.map(([value, label, bg, surface]) => {
+              const style = { "--p-bg": value === "custom" ? a.customBackground : bg, "--p-surface": value === "custom" ? `color-mix(in srgb, ${a.customBackground} 84%, white)` : surface, "--p-accent": value === "custom" ? a.customAccent : ACCENTS[value] } as CSSProperties;
+              return <button key={value} aria-pressed={a.theme === value} onClick={() => a.setTheme(value)}><span style={style} aria-hidden="true"><i /><i /><i /></span>{label}</button>;
             })}</div>
-            <Row title="Custom colors" note="Choose your own background and accent color.">
-              <div className="st-pickers">
-                <label>Background<input type="color" value={a.customBackground} onChange={e => { a.setCustomBackground(e.target.value); a.setTheme("custom"); }} aria-label="Custom background color" /></label>
-                <label>Accent<input type="color" value={a.customAccent} onChange={e => { a.setCustomAccent(e.target.value); a.setTheme("custom"); }} aria-label="Custom accent color" /></label>
-              </div>
-            </Row>
-          </Card>
-          <Card title="Display and motion">
-            <Row title="Reduce motion" note="Limit animated transitions and movement throughout the interface."><Toggle label="Reduce motion" on={a.reducedMotion} onChange={() => a.setReducedMotion(v => !v)} /></Row>
-            <Row title={<>Anime title logo <span className="beta-tag">BETA</span></>} note="Show the series' transparent logo on banners and above the player. Not every series has one."><Toggle label="Anime title logo" on={a.showAnimeLogo} onChange={() => a.setShowAnimeLogo(v => !v)} /></Row>
-            <Row title="Banner trailers" note="Fade the artwork into the trailer after 0.5 seconds, muted."><Toggle label="Banner trailers" on={a.trailers} onChange={() => a.setTrailers(v => !v)} /></Row>
-            <Row title="Liquid glass" note="Frosted, glossy panels."><Toggle label="Liquid glass" on={a.look.glass} onChange={() => a.setLook(v => ({ ...v, glass: !v.glass }))} /></Row>
-            <Row title="Text glow" note="A soft glow on titles and their ratings."><Toggle label="Text glow" on={a.look.glow} onChange={() => a.setLook(v => ({ ...v, glow: !v.glow }))} /></Row>
-            <Row title="Falling particles" note="Drifting dots behind the interface. Off while watching or when motion is reduced."><Toggle label="Falling particles" on={a.particles} onChange={() => a.setParticles(v => !v)} /></Row>
-          </Card>
-          <Customize value={a.custom} onChange={a.setCustom} />
-          <Card title="About">
-            <Row title="ani.pm on GitHub" note="Source code, releases, changelog and project updates.">
-              <div className="st-actions"><button className="library-button" onClick={() => void openUrl("https://github.com/vyron333/pm.ani")}>Open GitHub ↗</button><button className="library-button" onClick={() => void openUrl("https://github.com/vyron333/pm.ani/releases")}>View releases ↗</button></div>
-            </Row>
-          </Card>
+            {a.theme === "custom" && <Row title="Custom theme colors"><span className="ob-pickers"><label>Background<input type="color" value={a.customBackground} onChange={e => a.setCustomBackground(e.target.value)} /></label><label>Accent<input type="color" value={a.customAccent} onChange={e => a.setCustomAccent(e.target.value)} /></label></span></Row>}
+          </Group>
+          <Group title="Accent color">
+            <div className="ob-swatches">{SWATCHES.map(c => <button key={c} aria-label={`Accent ${c}`} aria-pressed={a.accent.toLowerCase() === c} style={{ background: c }} onClick={() => a.setCustom({ ...a.custom, accent: c })} />)}
+              <input type="color" aria-label="Custom accent" value={/^#[0-9a-f]{6}$/i.test(a.accent) ? a.accent : "#9b78f5"} onChange={e => a.setCustom({ ...a.custom, accent: e.target.value })} />
+              <button className="ob-link" onClick={() => { const { accent: _, ...rest } = a.custom; a.setCustom(rest); }}>Use theme accent</button></div>
+          </Group>
+          <Group title="Interface">
+            <Switch title="Official title artwork" note="Show series logos where one is available." on={a.showAnimeLogo} set={a.setShowAnimeLogo} />
+            <Switch title="Frosted surfaces" on={a.look.glass} set={v => a.setLook(l => ({ ...l, glass: v }))} />
+            <Switch title="Text glow" on={a.look.glow} set={v => a.setLook(l => ({ ...l, glow: v }))} />
+          </Group>
+          <Group title="Animation">
+            <Switch title="Reduce motion" note="Stops transitions, planetary drift and particles." on={a.reducedMotion} set={a.setReducedMotion} />
+            <Switch title="Featured trailers" note="Let the home banner play muted trailers." on={a.trailers} set={a.setTrailers} />
+            <Switch title="Ambient particles" note="Background particles behind every page." on={a.particles} set={a.setParticles} />
+            {a.particles && <Choice title="Particle shape" value={a.custom.shape || "stars"} set={shape => a.setCustom({ ...a.custom, shape })} options={[["dots", "Dots"], ["stars", "Stars"], ["hearts", "Hearts"], ["snowflakes", "Snowflakes"]]} />}
+          </Group>
+          <details className="ob-advanced"><summary>Advanced colors, layout and fonts</summary><Customize value={a.custom} onChange={a.setCustom} /></details>
         </>}
-        {tab === "Accounts" && <>
-          <Card title="Account connections" note="Connect your anime lists. Imported titles stay in your local library if you disconnect.">
-            <div className="st-account">
-              <div className="st-service"><span className="st-anipm-logo" aria-hidden="true">ani.pm</span><div><strong>ANI.PM</strong><span>Sign-in is verified for this app session only. Your password and session cookie are not saved.</span></div><Badge on={c.aniPmConnected} /></div>
-              <form className="st-auth-form" onSubmit={submitAniPmLogin}>
-                <label className="st-auth-field">Email<input type="email" autoComplete="username" value={aniPmEmail} onChange={event => setAniPmEmail(event.target.value)} required /></label>
-                <label className="st-auth-field">Password<input type="password" autoComplete="current-password" value={aniPmPassword} onChange={event => setAniPmPassword(event.target.value)} required /></label>
-                <div className="st-actions"><button className="library-button" type="submit" disabled={c.aniPmLoginBusy}>{c.aniPmLoginBusy ? "Connecting…" : "Connect ANI.PM"}</button></div>
-              </form>
-              {c.aniPmLoginStatus && <p className="st-status" role="status">{c.aniPmLoginStatus}</p>}
-            </div>
-            <div className="st-account">
-              <div className="st-service"><SiteLogo name="AniList" /><div><strong>AniList</strong><span>{c.anilistName ? `Signed in as @${c.anilistName}` : "Sign in once in the AniList window and your library imports automatically."}</span></div><Badge on={c.anilistConnected} /></div>
-              <div className="st-actions"><button className="library-button" onClick={c.connectAniList}>Connect AniList</button>{c.anilistConnected && <button className="library-button" disabled={c.syncBusy} onClick={c.syncAniListNow}>Sync library</button>}{c.anilistConnected && <button className="text-button" onClick={c.disconnectAniList}>Disconnect</button>}</div>
-            </div>
-            <div className="st-account">
-              <div className="st-service"><SiteLogo name="MyAnimeList" /><div><strong>MyAnimeList</strong><span>Uses MyAnimeList's sign-in page. You don't need to enter a Client ID or callback.</span></div><Badge on={c.malConnected} /></div>
-              <div className="st-actions"><button className="library-button" onClick={c.beginMalLogin}>Authorize MyAnimeList ↗</button>{c.malConnected && <button className="library-button" disabled={c.syncBusy} onClick={c.syncMalNow}>{c.syncBusy ? "Syncing…" : "Sync library"}</button>}{c.malConnected && <button className="text-button" onClick={c.disconnectMal}>Disconnect</button>}</div>
-            </div>
-            {c.syncStatus && <p className="st-status" role="status">{c.syncStatus}</p>}
-          </Card>
-          <Card title="Syncing">
-            <Row title="Sync progress with your accounts" note="Update connected AniList and MAL lists when episodes are completed or skipped."><Toggle label="Sync progress with your accounts" on={c.syncProgressEnabled} onChange={() => c.setSyncProgressEnabled(v => !v)} /></Row>
-          </Card>
-          <Card title="Backup & restore"><DataSettings /></Card>
+        {tab === "Playback" && <>
+          <Group title="Audio and subtitles">
+            <Choice title="Default audio" note="Used when you open a title. Falls back to Sub if the catalog has no dub." value={audio} set={setAudio} options={[["sub", "Japanese (Sub)"], ["dub", "English (Dub)"]]} />
+            <p className="ob-note">Subtitle track and styling are chosen inside the video player, which does not let ORBIT set them.</p>
+          </Group>
+          <Group title="Playback behavior">
+            <PrefSwitch k="ani-pm-autonext" fallback="false" title="Autoplay next episode" note="Load the next episode when the current one ends." />
+            <PrefSwitch k="ani-pm-resume" fallback="true" title="Resume where you left off" note="Seek to your saved position in an episode." />
+            <Switch title="Skip filler episodes" note="Used by next, previous and autoplay." on={p.skipFiller} set={p.setSkipFiller} />
+            <Switch title="Blur spoiler images" on={p.blur} set={p.setBlur} />
+            <CaptureSwitch />
+            <PrefSwitch k="ani-pm-compact" fallback="false" title="Compact player view" />
+            <PrefSwitch k="ani-pm-ambient" fallback="false" title="Ambient glow behind the player" />
+          </Group>
+          <Group title="Progress tracking">
+            <Choice title="Count an episode as watched at" value={threshold} set={setThreshold} options={[["70", "70%"], ["75", "75%"], ["85", "85%"], ["90", "90%"]]} />
+          </Group>
         </>}
-        {tab === "Discord" && <>
-          <Card title="Discord Rich Presence" note="Show the anime title, episode, and minutes left from the embedded player, with Discord's elapsed activity timer. Discord Desktop must already be running; ani.pm will not open it.">
-            <div className="st-account">
-              <div className="st-service"><span className="st-discord-logo"><DiscordMark /></span><div><strong>Discord</strong><span>{d.status}</span></div><Badge on={d.connected} /></div>
-            </div>
-            <Row title="Show my activity" note="Displays anime title, current episode, and rounded-up minutes left. The green elapsed timer tracks when this activity started. Cleared when you turn this off."><Toggle label="Discord Rich Presence" on={d.enabled} onChange={() => d.setEnabled(v => !v)} /></Row>
-          </Card>
+        {tab === "AniList" && <Account site="AniList" service={anilist} busy={syncBusy} status={syncStatus} />}
+        {tab === "MyAnimeList" && <Account site="MyAnimeList" service={mal} busy={syncBusy} status={syncStatus} />}
+        {tab === "Discord" && <Group title="Discord Rich Presence" note="Discord must already be open on this computer.">
+          <Switch title="Show my activity" note="Shows the anime, episode and minutes left on your Discord profile." on={discord.enabled} set={discord.setEnabled} />
+          <Row title="Status" note={discord.status}><span /></Row>
+        </Group>}
+        {tab === "Local Data" && <LocalData />}
+        {tab === "Application Information" && <>
+          <div className="ob-about"><img src="/orbit-icon.svg" alt="ORBIT logo" /><div><h3>ORBIT</h3><span>Version {VERSION}</span></div></div>
+          <Group title="About">
+            <Row title="What it is" note="A local-first desktop app for discovering, tracking and watching anime."><b>Desktop</b></Row>
+            <Row title="Accounts" note="No ORBIT login or registration. AniList and MyAnimeList are optional."><b>None required</b></Row>
+            <Row title="Built with" note="React, TypeScript, Vite and Tauri"><b>2.x</b></Row>
+          </Group>
+          <Group title="Credits">
+            <Row title="Metadata and schedules" note="AniList, MyAnimeList (through Jikan), Kitsu and AniZip"><span /></Row>
+            <Row title="Catalog and video player" note="Provided by a third-party service"><span /></Row>
+            <Row title="Foundation" note="Developed from the pm.ani project"><span /></Row>
+          </Group>
         </>}
       </div>
     </div>

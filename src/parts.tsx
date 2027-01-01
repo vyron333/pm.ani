@@ -78,17 +78,18 @@ export function Backdrop({ image, trailer, delay = 500, className = "" }: { imag
     setLoad(false); setPlaying(false);
     if (!trailer) return;
     const timer = window.setTimeout(() => setLoad(true), delay);
+    let reveal = 0;
     const listen = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
       try {
         const data = JSON.parse(event.data);
         const state = data.event === "onStateChange" ? data.info : data.info?.playerState;
-        if (state === 1) setPlaying(true);
-        if (state === 0 || data.event === "onError") setPlaying(false);
+        if (state === 1) reveal ||= window.setTimeout(() => setPlaying(true), 3500);
+        if (state === 0 || data.event === "onError") { clearTimeout(reveal); reveal = 0; setPlaying(false); }
       } catch { /* not a player message */ }
     };
     addEventListener("message", listen);
-    return () => { clearTimeout(timer); removeEventListener("message", listen); };
+    return () => { clearTimeout(timer); clearTimeout(reveal); removeEventListener("message", listen); };
   }, [trailer, delay]);
   return <div ref={host} className={`backdrop ${playing ? "playing" : ""} ${className}`} aria-hidden="true">
     {load && seen && trailer && <iframe ref={frame} tabIndex={-1} title="Trailer" allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin"

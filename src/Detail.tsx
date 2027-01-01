@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "./platform";
 import type { Anime, SeriesDetails } from "./services/anipm";
 import { AnimeTitleLogo, Backdrop, SiteLogo } from "./parts";
 import { ratingStyle } from "./custom";

@@ -1,34 +1,38 @@
-import { Select } from "./Select";
 import { ACCENTS, customVars, ratingStyle, type Custom } from "./custom";
-import { Releases } from "./Releases";
 import { ContinueCard, streamingSamples } from "./ContinueCard";
 import { Settings, type SettingsTab, type Theme } from "./Settings";
-import { ContinueCarousel, SiteLogo, AnimeTitleLogo, Backdrop } from "./parts";
+import { SiteLogo, AnimeTitleLogo, Backdrop } from "./parts";
 import { Detail } from "./Detail";
 import { Watch } from "./Watch";
 import { createResume, readSavedPositions } from "./resume";
 import { ListContext, StatusCircle, uiStatus } from "./Status";
-import { LatestGrid, UpcomingAgenda } from "./Releases";
+import { Sidebar, PAGES, pageName, type Page } from "./ui/Sidebar";
+import { Home } from "./pages/Home";
+import { Browse } from "./pages/Browse";
+import { Latest } from "./pages/Latest";
+import { Hero } from "./ui/Hero";
+import { Library, type HistoryEntry } from "./pages/Library";
+import { Upcoming } from "./upcoming/Upcoming";
+import { pref } from "./prefs";
 import { getEpisodeMeta } from "./services/meta";
-import logo from "./assets/logo.svg";
 import { slide, useRanked, useFiller } from "./extras";
 import { invoke as runNative } from "@tauri-apps/api/core";
 import { HoverPreview } from "./HoverPreview";
 import { Particles } from "./Particles";
 import { Tools, log } from "./debug";
-import { useEffect, useMemo, useRef, useState, startTransition } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useRef, useState, startTransition } from "react";
+import { openUrl } from "./platform";
+import { Loader, useBoot } from "./Boot";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { start as startDiscordRpc, stop as stopDiscordRpc } from "tauri-plugin-drpc";
 import { Activity, ActivityType, Button, Timestamps } from "tauri-plugin-drpc/activity";
 import "./App.css";
-import { Loader, useBoot } from "./Boot";
-import { Profile } from "./Profile";
+
 import { fadeOut } from "./fade";
 import { useTextReveal } from "./reveal";
 import { getTrending, getLatest, getSeries, type Anime, type RecentEpisode, type SeriesDetails } from "./services/anipm";
-import { getAniListCatalogue, getAniListAnime, getUpcomingAiring, type UpcomingAiring, type CatalogueFilters } from "./services/anilist";
+import { getAniListCatalogue, getAniListAnime, type CatalogueFilters } from "./services/anilist";
 import { getKitsuAnimeMetadata } from "./services/kitsu";
 import { exchangeMalCode, importAniListLibrary, importMalLibrary, readAniListTokenInput, readMalCodeInput, readMalStateInput, updateAniListProgress, updateMalProgress, updateAniListEntry, removeAniListEntry, updateMalEntry, type MalTokens } from "./services/sync";
 import {
@@ -37,8 +41,6 @@ import {
   DEFAULT_MAL_REDIRECT_URI
 } from "./config";
 
-type Page = "Home" | "Browse" | "Latest" | "Library" | "Settings";
-const nav: [Page, string][] = [["Home", "M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"], ["Browse", "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"], ["Latest", "M12 3a9 9 0 100 18 9 9 0 000-18zM10 8.5l6 3.5-6 3.5z"], ["Library", "M6 3h12v18l-6-4-6 4z"]];
 const DISCORD_APP_ID = "1588090605966458934";
 const ANIPM_PLAYER_ORIGIN = "https://anipm.pk";
 const ANIPM_PLAYER_ORIGINS = new Set([ANIPM_PLAYER_ORIGIN, "https://ani.pm"]);
@@ -74,6 +76,7 @@ function serializeDiscordActivity(activity: Activity): string {
   }
   return JSON.stringify(payload);
 }
+const GENRES = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"];
 type Progress = { anime: Anime; episode: number; currentTime?: number; durationSeconds?: number; updatedAt: number };
 
 
@@ -102,10 +105,9 @@ function App() {
   const [trending, setTrending] = useState<Anime[]>([]);
   const [featured, setFeatured] = useState<Anime[]>([]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [heroDirection, setHeroDirection] = useState(1);
+  const showHero = (next: number, direction: number) => { setHeroDirection(direction); setFeaturedIndex((next + featured.length) % featured.length); };
   const [latest, setLatest] = useState<RecentEpisode[]>([]);
-  const [upcoming, setUpcoming] = useState<UpcomingAiring[]>([]);
-  const [latestView, setLatestView] = useState<"recent" | "schedule">("recent");
-  const [scheduleError, setScheduleError] = useState("");
   const [results, setResults] = useState<Anime[]>([]);
   const [catalogueLoading, setCatalogueLoading] = useState(false);
   const [catalogueError, setCatalogueError] = useState("");
@@ -141,7 +143,6 @@ function App() {
   useEffect(() => { localStorage.setItem("pm-ani-trailers", String(trailers)); }, [trailers]);
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("Appearance");
-  const [selectedScheduleDay, setSelectedScheduleDay] = useState("ALL");
   const discordAppId = DISCORD_APP_ID;
   const [anilistToken, setAnilistToken] = useState(() => localStorage.getItem("pm-ani-anilist-token") || "");
   const [anilistProfile, setAnilistProfile] = useState(() => { try { return JSON.parse(localStorage.getItem("pm-ani-anilist-profile") || "null"); } catch { return null; } });
@@ -150,11 +151,9 @@ function App() {
   const [malAuthVerifier, setMalAuthVerifier] = useState(() => sessionStorage.getItem("pm-ani-mal-verifier") || "");
   const [syncStatus, setSyncStatus] = useState("");
   const [syncBusy, setSyncBusy] = useState(false);
-  const [aniPmConnected, setAniPmConnected] = useState(false);
-  const [aniPmLoginBusy, setAniPmLoginBusy] = useState(false);
-  const [aniPmLoginStatus, setAniPmLoginStatus] = useState("");
-  const [syncProgressEnabled, setSyncProgressEnabled] = useState(() => localStorage.getItem("pm-ani-sync-progress-v2") !== "false");
-  const [discordEnabled, setDiscordEnabled] = useState(() => localStorage.getItem("pm-ani-discord-enabled-v2") !== "false");
+  const [syncAniList, setSyncAniList] = useState(() => pref("pm-ani-sync-anilist", pref("pm-ani-sync-progress-v2", "true")) !== "false");
+  const [syncMal, setSyncMal] = useState(() => pref("pm-ani-sync-mal", pref("pm-ani-sync-progress-v2", "true")) !== "false");
+  const [discordEnabled, setDiscordEnabled] = useState(() => localStorage.getItem("orbit-discord-enabled") !== "false");
   const [discordStatus, setDiscordStatus] = useState("Not connected");
   const [discordReady, setDiscordReady] = useState(false);
   const discordConnectPromise = useRef<Promise<void> | null>(null);
@@ -187,13 +186,10 @@ function App() {
     try { const data = JSON.parse(localStorage.getItem("ani-pm-library") || "[]"); return Array.isArray(data) ? data.filter((x: any) => x && typeof x.anilistId === "number") : []; }
     catch { return []; }
   });
-  const [libraryStatusFilter, setLibraryStatusFilter] = useState("ALL");
-  const [libraryGenreFilter, setLibraryGenreFilter] = useState("ALL");
-  const [libraryYearFilter, setLibraryYearFilter] = useState("ALL");
-  const [librarySeasonFilter, setLibrarySeasonFilter] = useState("ALL");
-  const [libraryFormatFilter, setLibraryFormatFilter] = useState("ALL");
-  const [librarySort, setLibrarySort] = useState("UPDATED");
-  const [librarySearch, setLibrarySearch] = useState("");
+  const [favorites, setFavorites] = useState<Anime[]>(() => { try { const v = JSON.parse(localStorage.getItem("ani-pm-favorites") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } });
+  useEffect(() => { localStorage.setItem("ani-pm-favorites", JSON.stringify(favorites)); }, [favorites]);
+  const [history, setHistory] = useState<HistoryEntry[]>(() => { try { const v = JSON.parse(localStorage.getItem("ani-pm-history") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } });
+  useEffect(() => { localStorage.setItem("ani-pm-history", JSON.stringify(history)); }, [history]);
   const [progress, setProgress] = useState<Progress[]>(readProgress);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const playerFrameRef = useRef<HTMLIFrameElement | null>(null);
@@ -217,18 +213,18 @@ function App() {
     setBrowseFormat("ALL"); setBrowseStatus("ALL"); setBrowseMinimumScore("0"); setBrowseMinimumPopularity("0"); setBrowseSort("POPULARITY");
   };
 
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let alive = true;
-    Promise.allSettled([getTrending(), getLatest(), getUpcomingAiring(7)]).then(([top, recent, airing]) => {
+    setLoading(true); setError("");
+    Promise.allSettled([getTrending(), getLatest()]).then(([top, recent]) => {
       if (!alive) return;
       if (top.status === "fulfilled") setTrending(top.value); else setError(top.reason?.message || "Could not load trending titles.");
       if (recent.status === "fulfilled") setLatest(recent.value);
       else setError(recent.reason?.message || "Could not load latest episodes.");
-      if (airing.status === "fulfilled") setUpcoming(airing.value);
-      else setScheduleError(airing.reason?.message || "Could not load the upcoming schedule.");
     }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [reload]);
 
   // Enrich the leading weekly trending titles with AniList banners, genres and synopsis.
   useEffect(() => {
@@ -273,8 +269,9 @@ function App() {
   useEffect(() => { localStorage.setItem("pm-ani-anilist-token", anilistToken); }, [anilistToken]);
   useEffect(() => { localStorage.setItem("pm-ani-anilist-profile", JSON.stringify(anilistProfile)); }, [anilistProfile]);
   useEffect(() => { localStorage.setItem("pm-ani-mal-tokens", JSON.stringify(malTokens)); }, [malTokens]);
-  useEffect(() => { localStorage.setItem("pm-ani-discord-enabled-v2", String(discordEnabled)); }, [discordEnabled]);
-  useEffect(() => { localStorage.setItem("pm-ani-sync-progress-v2", String(syncProgressEnabled)); }, [syncProgressEnabled]);
+  useEffect(() => { localStorage.setItem("orbit-discord-enabled", String(discordEnabled)); }, [discordEnabled]);
+  useEffect(() => { localStorage.setItem("pm-ani-sync-anilist", String(syncAniList)); }, [syncAniList]);
+  useEffect(() => { localStorage.setItem("pm-ani-sync-mal", String(syncMal)); }, [syncMal]);
 
   // Discord Rich Presence connects to an already-running Discord client; it never launches Discord.
   useEffect(() => {
@@ -323,7 +320,7 @@ function App() {
 
   useEffect(() => {
     if (!discordEnabled || !discordReady) return;
-    const pageLabel: Record<Page, string> = { Home: "On the home page", Browse: "Browsing anime", Latest: "Checking new releases", Library: "Looking through their library", Settings: "Browsing settings" };
+    const pageLabel: Record<Page, string> = { Home: "On the home page", Browse: "Browsing anime", Latest: "Checking new releases", Upcoming: "Checking the schedule", Library: "Looking through their library", Settings: "Browsing settings" };
     const activity = new Activity();
     activity.setButton([
       new Button("Watch Anime", "https://github.com/vyron333/pm.ani"),
@@ -343,7 +340,7 @@ function App() {
       activity.setTimestamps(new Timestamps(discordActivityStartedAt.current));
     } else {
       discordActivityStartedAt.current = null;
-      activity.setDetails(selected ? "Looking at an anime" : pageLabel[active]).setState((selected ? details?.title || selected.title : "ani.pm").slice(0, 128)).setActivity(ActivityType.Playing);
+      activity.setDetails(selected ? "Looking at an anime" : pageLabel[active]).setState((selected ? details?.title || selected.title : "Anime, in your orbit").slice(0, 128)).setActivity(ActivityType.Playing);
     }
     // A failed update (Discord restarted) drops back to reconnecting instead of staying dead.
     const activityJson = serializeDiscordActivity(activity);
@@ -356,30 +353,17 @@ function App() {
     });
   }, [active, discordEnabled, discordReady, watching, selected, details?.title, episode, playbackTime, playbackDuration, playbackPaused]);
 
-  // The floating dock appears when the pointer gets near it; no invisible layer blocks clicks.
-  useEffect(() => {
-    const move = (event: MouseEvent) => {
-      const dock = document.querySelector(".dock");
-      if (!dock) return;
-      const r = dock.getBoundingClientRect();
-      dock.classList.toggle("near", event.clientX > r.left - 90 && event.clientX < r.right + 90 && event.clientY < r.bottom + 90);
-    };
-    window.addEventListener("mousemove", move, { passive: true });
-    return () => window.removeEventListener("mousemove", move);
-  }, []);
-
-  // Global shortcuts: Cmd/Ctrl+K focuses search, Escape backs out, Cmd/Ctrl+1..5 navigates.
+  // Global shortcuts: Cmd/Ctrl+K focuses search, Escape backs out, Cmd/Ctrl+1..6 navigates.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "k") {
-        event.preventDefault(); searchInputRef.current?.focus();
+        event.preventDefault(); navigatePage("Browse"); backFromTitle(); searchInputRef.current?.focus();
       } else if (event.key === "Escape") {
         if (selected) { event.preventDefault(); if (watching) setWatching(false); else backFromTitle(); }
         else if (document.activeElement === searchInputRef.current) searchInputRef.current?.blur();
-      } else if (mod && /^[1-5]$/.test(event.key)) {
-        const pages: Page[] = ["Home", "Browse", "Latest", "Library", "Settings"];
-        event.preventDefault(); navigatePage(pages[Number(event.key) - 1]); backFromTitle();
+      } else if (mod && /^[1-6]$/.test(event.key)) {
+        event.preventDefault(); navigatePage(PAGES[Number(event.key) - 1]); backFromTitle();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -426,7 +410,7 @@ function App() {
               durationSeconds: duration, updatedAt: now,
             }, ...old.filter(item => item.anime.anilistId !== selected.anilistId)]);
           }
-          if (time / duration >= 0.75) markWatched([episode]);
+          if (time / duration >= Number(pref("ani-pm-watched-at", "75")) / 100) markWatched([episode]);
         }
       };
 
@@ -440,10 +424,14 @@ function App() {
         ? state.paused
         : message.event === "pause" ? true : message.event === "play" ? false : undefined;
       track(Number(state.currentTime), Number(state.duration), paused);
-      if (message.event === "ended" || message.event === "complete") markWatched([episode]);
+      if (message.event === "ended" || message.event === "complete") {
+        markWatched([episode]);
+        const following = neighbourEpisode(1), last = details?.episodeList?.slice(-1)[0]?.number ?? 0;
+        if (pref("ani-pm-autonext", "false") === "true" && following <= last) chooseEpisode(following);
+      }
 
       const reportedEpisode = state.episode ?? state.episodeNumber ?? message.episode;
-      if (watching && selected && (reportedEpisode == null || Number(reportedEpisode) === episode)) {
+      if (pref("ani-pm-resume", "true") === "true" && watching && selected && (reportedEpisode == null || Number(reportedEpisode) === episode)) {
         resume.current(`${selected.anilistId}:${episode}`, Number(state.currentTime), Number(state.duration), time => sendPlayer("seek", { time }));
       }
       if (message.event === "episodechange" || message.event === "ready") {
@@ -468,7 +456,7 @@ function App() {
       frame?.removeEventListener("load", onFrameLoad);
       window.removeEventListener("message", onPlayerMessage);
     };
-  }, [details, episode, selected, watching, completed, syncProgressEnabled, anilistToken, malTokens]);
+  }, [details, episode, selected, watching, completed, syncAniList, syncMal, anilistToken, malTokens]);
 
   // Listen for the local OAuth callback server. The browser returns directly
   // to this app; neither provider requires the user to copy a code or token.
@@ -510,12 +498,14 @@ function App() {
     const saved = progress.find(p => p.anime.anilistId === anime.anilistId);
     const resume = (["WATCHING", "REWATCHING"].includes(uiStatus(anime.userList?.status))) ? (anime.userList?.progress || 0) + 1 : 1;
     const start = startEpisode ?? saved?.episode ?? resume;
-    setEpisode(start); setPlayerStartEpisode(start); setLanguage("sub"); setPlayerStartLanguage("sub");
+    const preferred: "sub" | "dub" = pref("ani-pm-default-audio", "sub") === "dub" ? "dub" : "sub";
+    setEpisode(start); setPlayerStartEpisode(start); setLanguage(preferred); setPlayerStartLanguage(preferred);
 
     const [aniData, seriesData] = await Promise.allSettled([getAniListAnime(anime.anilistId), getSeries(anime.anilistId)]);
     if (stale()) return;
     const series = seriesData.status === "fulfilled" ? seriesData.value : null;
     const info: Anime = aniData.status === "fulfilled" ? aniData.value : { ...anime, ...series };
+    if (preferred === "dub" && series && !series.episodes?.dub) { setLanguage("sub"); setPlayerStartLanguage("sub"); }
     const count = info.episodes?.total || anime.episodes?.total || 0;
     const listed: NonNullable<SeriesDetails["episodeList"]> = series?.episodeList?.length ? series.episodeList : Array.from({ length: Math.min(count, 2000) }, (_, index) => ({ number: index + 1 }));
     const samples = streamingSamples(info);
@@ -532,14 +522,15 @@ function App() {
     setDetails(base); setDetailLoading(false);
     if (aniData.status === "rejected" && seriesData.status === "rejected") setDetailError((aniData.reason as Error)?.message || "Could not load anime details.");
 
-    void getEpisodeMeta(anime.anilistId, listed.map(ep => ep.number), info.malId || anime.malId).then(meta => {
+    const apply = (meta: Awaited<ReturnType<typeof getEpisodeMeta>>) => {
       if (stale()) return;
       setDetails(current => current && { ...current, episodeList: current.episodeList?.map(ep => {
         const extra = meta.get(ep.number);
         const generic = !ep.title || /^episode \d+$/i.test(ep.title);
         return { ...ep, title: (generic && extra?.title) || ep.title, synopsis: ep.synopsis || extra?.synopsis, thumbnail: ep.thumbnail || extra?.thumbnail, aired: ep.aired || extra?.aired };
       }) });
-    });
+    };
+    void getEpisodeMeta(anime.anilistId, listed.map(ep => ep.number), info.malId || anime.malId, apply).then(apply);
     // Series description and art: Kitsu first, then MyAnimeList.
     const malId = info.malId || anime.malId || series?.malId;
     if (!base.synopsis || !base.banner) void getKitsuAnimeMetadata(anime.anilistId, malId).then(async extra => {
@@ -562,14 +553,14 @@ function App() {
     if (!selected.userList) void pushProgressToConnectedAccounts({ ...selected, malId: selected.malId || details?.malId }, episode - 1, true);
   }
   async function pushProgressToConnectedAccounts(anime: Anime, watchedEpisodes: number, forwardOnly = false) {
-    if (!syncProgressEnabled) return;
+    if (!syncAniList && !syncMal) return;
     const known = library.find(item => item.anilistId === anime.anilistId)?.userList || anime.userList;
     // Automatic syncing never lowers a count; unticking an episode is the only way to do that.
     if (forwardOnly && (watchedEpisodes <= 0 || watchedEpisodes <= (known?.progress || 0))) return;
     setLibrary(current => current.map(item => item.anilistId === anime.anilistId && item.userList ? { ...item, userList: { ...item.userList, progress: watchedEpisodes } } : item));
     const tasks: Promise<unknown>[] = [];
-    if (anilistToken) tasks.push(updateAniListProgress(anilistToken, anime, watchedEpisodes));
-    if (malTokens && DEFAULT_MAL_CLIENT_ID && anime.malId) {
+    if (anilistToken && syncAniList) tasks.push(updateAniListProgress(anilistToken, anime, watchedEpisodes));
+    if (malTokens && syncMal && DEFAULT_MAL_CLIENT_ID && anime.malId) {
       tasks.push(updateMalProgress(DEFAULT_MAL_CLIENT_ID, malTokens, anime, watchedEpisodes).then(setMalTokens));
     }
     if (!tasks.length) return;
@@ -689,7 +680,7 @@ function App() {
 
 async function connectAniList() {
     const url = `https://anilist.co/api/v2/oauth/authorize?client_id=${DEFAULT_ANILIST_CLIENT_ID}&response_type=token`;
-    try { await runNative("anilist_login", { url }); setSyncStatus("Approve ani.pm in the AniList window. Your library imports automatically."); }
+    try { await runNative("anilist_login", { url }); setSyncStatus("Approve ORBIT in the AniList window. Your library imports automatically."); }
     catch (error) { setSyncStatus(`Could not open AniList sign-in: ${String(error)}`); }
   }
 
@@ -734,7 +725,7 @@ async function connectAniList() {
   }
 
   async function beginMalLogin() {
-    if (!DEFAULT_MAL_CLIENT_ID || !DEFAULT_MAL_REDIRECT_URI) { setSyncStatus("The built-in MyAnimeList connection settings are unavailable. Please update ani.pm."); return; }
+    if (!DEFAULT_MAL_CLIENT_ID || !DEFAULT_MAL_REDIRECT_URI) { setSyncStatus("The built-in MyAnimeList connection settings are unavailable. Please update ORBIT."); return; }
     try { await invoke("start_oauth_callback_server"); }
     catch (error) { setSyncStatus(`Could not start OAuth callback server: ${String(error)}`); return; }
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
@@ -752,24 +743,11 @@ async function connectAniList() {
     url.searchParams.set("state", state);
     url.searchParams.set("code_challenge", verifier);
     url.searchParams.set("code_challenge_method", "plain");
-    await runNative("anilist_login", { url: url.toString() });
+    try { await runNative("anilist_login", { url: url.toString() }); }
+    catch (error) { setSyncStatus(`Could not open MyAnimeList sign-in: ${String(error)}`); return; }
     setSyncStatus("Approve access on MyAnimeList. The app will receive the callback and import automatically.");
   }
 
-  async function connectAniPm(identifier: string, password: string) {
-    setAniPmLoginBusy(true);
-    setAniPmLoginStatus("Connecting to ANI.PM…");
-    try {
-      await invoke("anipm_login", { identifier, password });
-      setAniPmConnected(true);
-      setAniPmLoginStatus("ANI.PM accepted the sign-in. This status lasts until the app closes; no credentials or session cookie are saved.");
-    } catch (error) {
-      setAniPmConnected(false);
-      setAniPmLoginStatus(`Could not connect to ANI.PM: ${String(error)}`);
-    } finally {
-      setAniPmLoginBusy(false);
-    }
-  }
 
   async function finishMalLogin(inputValue = malCodeInput) {
     const code = readMalCodeInput(inputValue);
@@ -829,64 +807,30 @@ async function connectAniList() {
     setSyncStatus("MyAnimeList disconnected. Its saved credentials were cleared; imported titles remain in your local library.");
   }
 
-  const scheduleDays = useMemo(() => {
-    const dayMap = new Map<string, { key: string; label: string; date: string; count: number }>();
-    for (const item of upcoming) {
-      const date = new Date(item.airingAt * 1000);
-      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      const existing = dayMap.get(key);
-      if (existing) existing.count += 1;
-      else dayMap.set(key, { key, label: date.toLocaleDateString([], { weekday: "short" }), date: date.toLocaleDateString([], { month: "short", day: "numeric" }), count: 1 });
-    }
-    return [...dayMap.values()];
-  }, [upcoming]);
-  const visibleUpcoming = useMemo(() => upcoming.filter(item => {
-    const d = new Date(item.airingAt * 1000);
-    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    return selectedScheduleDay === "ALL" || key === selectedScheduleDay;
-  }), [upcoming, selectedScheduleDay]);
-
   const initialPlayerEpisode = details?.episodeList?.find(ep => ep.number === playerStartEpisode);
   const playerUrl = safePlayerUrl(initialPlayerEpisode?.embed?.[playerStartLanguage] || (details?.anilistId ? `${ANIPM_PLAYER_ORIGIN}/embed/ani/${details.anilistId}/${playerStartEpisode}/${playerStartLanguage}` : selected?.embed));
-  const statusForUi = uiStatus;
-  const savedAnime = useMemo(() => library, [library]);
-  const libraryGenres = useMemo(() => [...new Set(library.flatMap(item => item.genres || []))].sort((a, b) => a.localeCompare(b)), [library]);
-  const libraryYears = useMemo(() => [...new Set(library.map(item => item.year).filter((year): year is number => typeof year === "number"))].sort((a, b) => b - a), [library]);
-  const librarySeasons = useMemo(() => [...new Set(library.map(item => item.season).filter((season): season is string => Boolean(season)))].sort(), [library]);
-  const libraryFormats = useMemo(() => [...new Set(library.map(item => item.format).filter((format): format is string => Boolean(format)))].sort(), [library]);
-  const filteredLibrary = useMemo(() => {
-    const normalizedSearch = librarySearch.trim().toLowerCase();
-    const statusAliases: Record<string, string[]> = {
-      WATCHING: ["CURRENT", "WATCHING", "REPEATING", "REWATCHING"], COMPLETED: ["COMPLETED"], ON_HOLD: ["PAUSED", "ON_HOLD"],
-      DROPPED: ["DROPPED"], PLAN_TO_WATCH: ["PLANNING", "PLAN_TO_WATCH"],
-    };
-    const items = library.filter(item => {
-      const status = String(item.userList?.status || "").toUpperCase();
-      const matchesStatus = libraryStatusFilter === "ALL" || (libraryStatusFilter === "UNASSIGNED" ? !status : (statusAliases[libraryStatusFilter] || [libraryStatusFilter]).includes(status));
-      const matchesSearch = !normalizedSearch || `${item.title} ${item.nativeTitle || ""} ${(item.genres || []).join(" ")}`.toLowerCase().includes(normalizedSearch);
-      return matchesStatus && matchesSearch
-        && (libraryGenreFilter === "ALL" || (item.genres || []).includes(libraryGenreFilter))
-        && (libraryYearFilter === "ALL" || String(item.year || "") === libraryYearFilter)
-        && (librarySeasonFilter === "ALL" || String(item.season || "").toUpperCase() === librarySeasonFilter)
-        && (libraryFormatFilter === "ALL" || String(item.format || "").toUpperCase() === libraryFormatFilter);
-    });
-    return items.sort((a, b) => {
-      if (librarySort === "TITLE") return a.title.localeCompare(b.title);
-      if (librarySort === "SCORE") return (b.userList?.score || b.score || 0) - (a.userList?.score || a.score || 0);
-      if (librarySort === "YEAR") return (b.year || 0) - (a.year || 0);
-      return (b.userList?.updatedAt || 0) - (a.userList?.updatedAt || 0);
-    });
-  }, [library, libraryStatusFilter, libraryGenreFilter, libraryYearFilter, librarySeasonFilter, libraryFormatFilter, librarySort, librarySearch]);
-  const libraryStatusCounts = useMemo(() => {
-    const aliases: Record<string, string[]> = { WATCHING: ["CURRENT", "WATCHING", "REPEATING", "REWATCHING"], COMPLETED: ["COMPLETED"], ON_HOLD: ["PAUSED", "ON_HOLD"], DROPPED: ["DROPPED"], PLAN_TO_WATCH: ["PLANNING", "PLAN_TO_WATCH"] };
-    return Object.fromEntries(Object.entries(aliases).map(([key, values]) => [key, library.filter(item => values.includes(String(item.userList?.status || "").toUpperCase())).length]));
-  }, [library]);
-
+  const go = (page: Page) => slide("page", PAGES.indexOf(page) - PAGES.indexOf(active) || -1, () => { navigatePage(page); setQuery(""); backFromTitle(); });
+  const continueCards = progress.slice(0, 20).map(p => <ContinueCard key={p.anime.anilistId} anime={p.anime} episode={p.episode} currentTime={p.currentTime} durationSeconds={p.durationSeconds} blur={blur} onPlay={() => { setAutoWatch(p.anime.anilistId); openAnime(p.anime, p.episode); }} onRemove={() => setProgress(old => old.filter(x => x.anime.anilistId !== p.anime.anilistId))} />);
   const browseBy = (name: string) => slide("page", 1, () => {
     resetBrowseFilters(); setQuery(""); backFromTitle(); navigatePage("Browse");
-    const genres = ["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"];
-    if (genres.includes(name)) setBrowseGenre(name); else setBrowseTag(name);
+    if (GENRES.includes(name)) setBrowseGenre(name); else setBrowseTag(name);
   });
+
+  const browseFilter = (kind: "year" | "status" | "format", value: string) => slide("page", 1, () => {
+    resetBrowseFilters(); setQuery(""); backFromTitle(); navigatePage("Browse");
+    ({ year: setBrowseYear, status: setBrowseStatus, format: setBrowseFormat })[kind](value);
+  });
+  const [rolling, setRolling] = useState("");
+  async function surprise() {
+    setRolling("Rolling…");
+    try {
+      const { items } = await getAniListCatalogue(1 + Math.floor(Math.random() * 150), "", { sort: "POPULARITY" });
+      const pool = items.filter(a => a.anilistId !== selected?.anilistId);
+      if (!pool.length) throw new Error("No titles returned");
+      await openAnime(pool[Math.floor(Math.random() * pool.length)]);
+      setRolling("");
+    } catch (e) { log("app", e); setRolling("Try again"); }
+  }
 
   const playEpisode = (number: number) => {
     if (!selected) return;
@@ -897,10 +841,19 @@ async function connectAniList() {
     window.scrollTo(0, 0);
   };
 
-  const renderAnime = (items: Anime[], preview = false) => <div className="anime-grid browse-poster-grid">{items.map(item => { const card = <button className="anime-card" key={item.anilistId} onClick={() => openAnime(item)}>
-    <div className="poster">{item.poster && <img src={item.poster} alt={item.title} loading="lazy" />}<span className="poster-genre">{item.format || "ANIME"}</span>{item.year && <span className="poster-year">{item.year}</span>}<span className="poster-open">↗</span>{item.score != null && <span className="poster-rating" style={ratingStyle(item.score)}>★ {item.score.toFixed(1)}</span>}</div>
-    <div className="card-info"><h3>{item.title}</h3>{item.userList && <p>{item.userList.source !== "Local" && <SiteLogo name={item.userList.source === "MAL" ? "MyAnimeList" : "AniList"} />}{`${statusForUi(item.userList.status).replace(/_/g, " ")} · ${item.userList.progress}${item.episodes?.total ? `/${item.episodes.total}` : ""} eps${item.userList.score ? ` · My score ${item.userList.score}` : ""}`}</p>}</div>
-  </button>; const tile = <div className="sc-wrap" key={item.anilistId}>{card}<StatusCircle anime={item} /></div>; return preview ? <HoverPreview key={item.anilistId} anime={item} saved={library.some(x => x.anilistId === item.anilistId)} onOpen={() => openAnime(item)} onWatch={() => { setAutoWatch(item.anilistId); openAnime(item); }} onSave={() => toggleLibrary(item)}>{tile}</HoverPreview> : tile; })}</div>;
+  const renderCards = (items: Anime[]) => items.map(item => {
+    const favorite = favorites.some(x => x.anilistId === item.anilistId);
+    const card = <button className="anime-card" onClick={() => openAnime(item)}>
+      <div className="poster">{item.poster && <img src={item.poster} alt={item.title} loading="lazy" />}<span className="poster-genre">{item.format || "ANIME"}</span>{item.year && <span className="poster-year">{item.year}</span>}<span className="poster-open">↗</span>{item.score != null && <span className="poster-rating" style={ratingStyle(item.score)}>★ {item.score.toFixed(1)}</span>}</div>
+      <div className="card-info"><h3>{item.title}</h3>{item.userList && <p>{item.userList.source !== "Local" && <SiteLogo name={item.userList.source === "MAL" ? "MyAnimeList" : "AniList"} />}{`${uiStatus(item.userList.status).replace(/_/g, " ")} · ${item.userList.progress}${item.episodes?.total ? `/${item.episodes.total}` : ""} eps${item.userList.score ? ` · My score ${item.userList.score}` : ""}`}</p>}</div>
+    </button>;
+    return <HoverPreview key={item.anilistId} anime={item} saved={library.some(x => x.anilistId === item.anilistId)} onOpen={() => openAnime(item)} onWatch={() => { setAutoWatch(item.anilistId); openAnime(item); }} onSave={() => toggleLibrary(item)}>
+      <div className="sc-wrap">{card}<StatusCircle anime={item} />
+        <button className="ob-fav" aria-pressed={favorite} aria-label={`${favorite ? "Remove from" : "Add to"} favorites: ${item.title}`} onClick={() => setFavorites(old => favorite ? old.filter(x => x.anilistId !== item.anilistId) : [item, ...old])}>♥</button>
+      </div>
+    </HoverPreview>;
+  });
+  const renderGrid = (items: Anime[]) => <div className="anime-grid browse-poster-grid">{renderCards(items)}</div>;
 
   useEffect(() => { resume.current.reset(); }, [selected?.anilistId, episode, watching]);
 
@@ -916,13 +869,22 @@ async function connectAniList() {
   }, [autoWatch, selected, detailLoading, detailError]);
 
   useEffect(() => {
-    for (const message of [error, catalogueError, scheduleError, detailError]) if (message) log("app", message);
-  }, [error, catalogueError, scheduleError, detailError]);
+    for (const message of [error, catalogueError, detailError]) if (message) log("app", message);
+  }, [error, catalogueError, detailError]);
 
   const accent = custom.accent || (theme === "custom" ? customAccent : ACCENTS[theme]);
+  useEffect(() => {
+    if (anilistToken && pref("pm-ani-import-launch-anilist", "false") === "true") void syncAniListNow();
+    if (malTokens && pref("pm-ani-import-launch-mal", "false") === "true") void syncMalNow();
+  }, []);
+  useEffect(() => {
+    if (!watching || !selected) return;
+    const anime: Anime = { anilistId: selected.anilistId, malId: selected.malId, title: selected.title, poster: selected.poster };
+    setHistory(old => old[0]?.anime.anilistId === anime.anilistId && old[0].episode === episode ? old : [{ anime, episode, at: Date.now() }, ...old].slice(0, 200));
+  }, [watching, selected?.anilistId, episode]);
   const { stage, duration } = useBoot(!loading && (featured.length > 0 || !trending.length),
     [...featured.map(f => f.banner || f.poster), ...latest.slice(0, 12).map(f => f.poster)]);
-  useTextReveal(`${active}|${latestView}|${settingsTab}|${selected?.anilistId ?? ""}|${watching}`, stage !== "boot");
+  useTextReveal(`${active}|${settingsTab}|${selected?.anilistId ?? ""}|${watching}`, stage !== "boot");
   // Watching something that has no list status files it under Watching; any existing status is left alone.
   useEffect(() => {
     if (!watching || !selected) return;
@@ -945,9 +907,10 @@ async function connectAniList() {
     set: (anime, status) => updateAnimeList(anime, status, library.find(item => item.anilistId === anime.anilistId)?.userList?.score || null),
     remove: removeAnimeFromLibrary,
   }}><Loader stage={stage} duration={duration} /><div inert={stage === "boot" || stage === "paint"} className={`app stage-${stage}${first ? " first" : ""} theme-${theme}${look.glass ? " liquid" : ""}${look.glow ? " text-glow" : ""}${reducedMotion ? " reduce-motion" : ""}`} style={{ ["--accent" as any]: accent, ["--accent-strong" as any]: accent, ["--custom-bg" as any]: customBackground, ...customVars(custom) }}>
-    {particles && !reducedMotion && !watching && active === "Home" && <Particles shape={custom.shape || "dots"} color={custom.particles || accent} count={Number(custom.count) || 70} size={Number(custom.size) || 1} speed={Number(custom.speed) || 1} />}
+    {particles && !reducedMotion && !watching && <Particles shape={custom.shape || "stars"} color={custom.particles || accent} count={Number(custom.count) || 70} size={Number(custom.size) || 1.25} speed={Number(custom.speed) || 1} />}
     <Tools page={active} saved={library.length} />
-    <main className="main"><header className="topbar dock"><button className="brand-home" onClickCapture={e => { if (!reducedMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches) e.currentTarget.querySelector(".spark")?.animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 700, easing: "cubic-bezier(.22,.8,.24,1)" }); }} onClick={() => slide("page", -1, () => { navigatePage("Home"); setQuery(""); backFromTitle(); })}><svg className="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" /></svg><img src={logo} alt="ANI.PM" /></button><nav>{nav.slice(0, 2).map(([name, icon]) => <button key={name} title={name} aria-label={name} className={`nav-item ${active === name ? "active" : ""}`} onClick={() => slide("page", nav.findIndex(n => n[0] === name) - nav.findIndex(n => n[0] === active), () => { navigatePage(name); setQuery(""); backFromTitle(); })}><svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon}/></svg><span className="nav-text">{name}</span></button>)}</nav><nav>{nav.slice(2, 3).map(([name, icon]) => <button key={name} title={name} aria-label={name} className={`nav-item ${active === name && latestView === "recent" ? "active" : ""}`} onClick={() => slide("page", nav.findIndex(n => n[0] === name) - nav.findIndex(n => n[0] === active), () => { navigatePage(name); setLatestView("recent"); setQuery(""); backFromTitle(); })}><svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon}/></svg><span className="nav-text">{name}</span></button>)}<button title="Upcoming" aria-label="Upcoming" className={`nav-item ${active === "Latest" && latestView === "schedule" ? "active" : ""}`} onClick={() => slide("page", 1, () => { navigatePage("Latest"); setLatestView("schedule"); setQuery(""); backFromTitle(); })}><svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><span className="nav-text">Upcoming</span></button>{nav.slice(3).map(([name, icon]) => <button key={name} title={name} aria-label={name} className={`nav-item ${active === name ? "active" : ""}`} onClick={() => slide("page", nav.findIndex(n => n[0] === name) - nav.findIndex(n => n[0] === active), () => { navigatePage(name); setQuery(""); backFromTitle(); })}><svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon}/></svg><span className="nav-text">{name}</span></button>)}</nav><button title="Settings" aria-label="Settings" className={`nav-item dock-settings ${active === "Settings" ? "active" : ""}`} onClick={() => slide("page", 1, () => { navigatePage("Settings"); backFromTitle(); })}><svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"/></svg></button><label className="search"><span>⌕</span><input ref={searchInputRef} value={query} onFocus={() => { navigatePage("Browse"); backFromTitle(); }} onChange={e => { setQuery(e.target.value); navigatePage("Browse"); backFromTitle(); }} placeholder="Search titles..." /><kbd>⌘ K</kbd></label><Profile /></header>
+    <Sidebar active={active} go={go} surprise={() => void surprise()} rolling={rolling} search={<label className="ob-side-search"><span aria-hidden="true">⌕</span><input ref={searchInputRef} aria-label="Search titles" value={query} onFocus={() => { if (active !== "Browse" || selected) { navigatePage("Browse"); backFromTitle(); } }} onChange={e => { setQuery(e.target.value); navigatePage("Browse"); backFromTitle(); }} placeholder="Search" /><kbd>⌘K</kbd></label>} />
+    <main className="main">
     <div className="content">
       {selected ? watching ? <Watch anime={selected} details={details} episode={episode} language={language} inLibrary={library.some(x => x.anilistId === selected.anilistId)}
           player={playerUrl ? <iframe ref={playerFrameRef} className="video-player" src={themedPlayerUrl} title={`${selected.title} episode ${episode}`} allowFullScreen allow="autoplay; fullscreen; picture-in-picture; encrypted-media; screen-wake-lock" /> : <div className="empty">No player URL is available for this episode.</div>}
@@ -956,28 +919,44 @@ async function connectAniList() {
           onFullscreen={() => { const frame = playerFrameRef.current as any; void (frame?.requestFullscreen || frame?.webkitRequestFullscreen)?.call(frame); }} /> : <Detail anime={selected} details={details} loading={detailLoading} error={detailError} entry={library.find(x => x.anilistId === selected.anilistId)} episode={episode}
           continuing={progress.some(p => p.anime.anilistId === selected.anilistId) || selected.userList?.status === "CURRENT" || selected.userList?.status === "WATCHING"}
           completed={completed[String(selected.anilistId)] || []} blur={blur} setBlur={setBlur} trailer={trailers && !reducedMotion} showLogo={showAnimeLogo}
-          backLabel={active} onBack={backFromTitle} onWatch={startWatching} onPlay={playEpisode} onComplete={toggleEpisodeCompleted} onLibrary={() => toggleLibrary(selected)}
+          backLabel={pageName(active)} onBack={backFromTitle} onWatch={startWatching} onPlay={playEpisode} onComplete={toggleEpisodeCompleted} onLibrary={() => toggleLibrary(selected)}
           onList={(status, score) => void updateAnimeList(selected, status, score)} onBrowse={browseBy} onOpen={item => void openAnime(item)} />
-      : active === "Browse" ? <section className="browse-section"><div className="section-heading browse-results-heading"><div><span className="section-overline"><SiteLogo name="AniList" />ANILIST CATALOGUE</span><h1>{query.trim() ? `Results for “${query.trim()}”` : "Explore anime"}</h1><p className="browse-hint">Filter the catalogue by genre, season, year, format, release status and score.</p></div><span className="result-count">{searchTotal ? `${searchTotal.toLocaleString()} TITLES` : "POPULAR PICKS"}</span></div>{browseTag && <button className="tag-chip" onClick={() => setBrowseTag("")}>Tag: {browseTag} ✕</button>}<div className="browse-filter-panel"><div className="browse-filter-heading"><strong>Filters</strong><button className="library-reset" onClick={resetBrowseFilters}>Clear filters</button></div><div className="browse-filter-grid"><label><span>Genre</span><Select value={browseGenre} onChange={e => setBrowseGenre(e.target.value)}><option value="ALL">All genres</option>{["Action","Adventure","Comedy","Drama","Ecchi","Fantasy","Hentai","Horror","Mahou Shoujo","Mecha","Music","Mystery","Psychological","Romance","Sci-Fi","Slice of Life","Sports","Supernatural","Thriller"].filter(g => g !== "Hentai").map(g => <option key={g} value={g}>{g}</option>)}</Select></label><label><span>Season</span><Select value={browseSeason} onChange={e => setBrowseSeason(e.target.value)}><option value="ALL">Any season</option><option value="WINTER">Winter</option><option value="SPRING">Spring</option><option value="SUMMER">Summer</option><option value="FALL">Fall</option></Select></label><label><span>Year</span><Select value={browseYear} onChange={e => setBrowseYear(e.target.value)}><option value="ALL">Any year</option>{Array.from({length: 36}, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={String(y)}>{y}</option>)}</Select></label><label><span>Format</span><Select value={browseFormat} onChange={e => setBrowseFormat(e.target.value)}><option value="ALL">All formats</option><option value="TV">TV</option><option value="TV_SHORT">TV Short</option><option value="MOVIE">Movie</option><option value="SPECIAL">Special</option><option value="OVA">OVA</option><option value="ONA">ONA</option><option value="MUSIC">Music</option></Select></label><label><span>Release status</span><Select value={browseStatus} onChange={e => setBrowseStatus(e.target.value)}><option value="ALL">Any status</option><option value="RELEASING">Releasing</option><option value="FINISHED">Finished</option><option value="NOT_YET_RELEASED">Not yet released</option><option value="HIATUS">Hiatus</option><option value="CANCELLED">Cancelled</option></Select></label><label><span>Minimum score</span><Select value={browseMinimumScore} onChange={e => setBrowseMinimumScore(e.target.value)}><option value="0">Any score</option><option value="5">5+</option><option value="6">6+</option><option value="7">7+</option><option value="8">8+</option><option value="9">9+</option></Select></label><label><span>Minimum popularity</span><Select value={browseMinimumPopularity} onChange={e => setBrowseMinimumPopularity(e.target.value)}><option value="0">Any popularity</option><option value="1000">1,000+</option><option value="10000">10,000+</option><option value="50000">50,000+</option><option value="100000">100,000+</option></Select></label><label><span>Sort by</span><Select value={browseSort} onChange={e => setBrowseSort(e.target.value)}><option value="POPULARITY">Most popular</option><option value="SCORE">Highest rated</option><option value="TRENDING">Trending</option><option value="NEWEST">Newest</option><option value="TITLE">Title A–Z</option></Select></label></div></div>{catalogueLoading && !results.length ? <p className="empty">Loading the AniList catalogue…</p> : catalogueError ? <p className="empty">Could not load catalogue: {catalogueError}</p> : results.length ? <>{renderAnime(results, true)}<div ref={searchSentinel} className="catalogue-loader">{moreLoading ? "Loading more titles…" : searchHasMore ? "Scroll to load more titles" : `Showing ${results.length} titles`}</div></> : <p className="empty">No matching titles. Try changing your filters.</p>}</section>
-       : active === "Home" ? <><section className="featured-section">
-        {loading || !featured.length ? <div className="featured-loading">{loading ? "Finding this week's trending anime…" : trending.length ? "Loading featured artwork…" : error ? `Could not load: ${error}. Check your connection and restart the app.` : "No featured titles right now."}</div> : <><article className="featured-hero">
-          <Backdrop image={featured[featuredIndex]?.banner || featured[featuredIndex]?.poster} trailer={trailers && !reducedMotion ? featured[featuredIndex]?.trailer : null} />
-          <div className="featured-copy" key={featuredIndex}><AnimeTitleLogo id={featured[featuredIndex].anilistId} title={featured[featuredIndex].title} fallback={<h2>{featured[featuredIndex].title}</h2>} /><div className="featured-meta">{featured[featuredIndex]?.score != null && <span className="featured-score" style={ratingStyle(featured[featuredIndex].score!)}>★ {featured[featuredIndex].score!.toFixed(1)}</span>}<span><SiteLogo name="AniList" />AniList</span>{featured[featuredIndex]?.year && <span>{featured[featuredIndex].year}</span>}{featured[featuredIndex]?.format && <span>{featured[featuredIndex].format}</span>}{featured[featuredIndex]?.episodes?.total && <span>{featured[featuredIndex].episodes.total} episodes</span>}</div>
-            <div className="featured-genres"><div>{(featured[featuredIndex]?.genres || []).slice(0,4).map(genre => <button className="featured-genre" key={genre} onClick={() => browseBy(genre)}>{genre}</button>)}</div></div>
-            <p>{(featured[featuredIndex]?.synopsis || "Discover a series from this week's trending selection.").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").slice(0, 260)}{(featured[featuredIndex]?.synopsis || "").length > 260 ? "…" : ""}</p>
-            <div className="featured-actions"><button className="watch-button" onClick={() => openAnime(featured[featuredIndex])}>▶ View anime</button><StatusCircle anime={featured[featuredIndex]} variant="button" className="featured-secondary" /></div>
-          </div><div className="featured-arrows"><button aria-label="Previous featured anime" onClick={() => slide("hero", -1, () => setFeaturedIndex(index => (index - 1 + featured.length) % featured.length))}>‹</button><button aria-label="Next featured anime" onClick={() => slide("hero", 1, () => setFeaturedIndex(index => (index + 1) % featured.length))}>›</button></div>
-        </article><div className="hero-dots">{featured.map((item, index) => <button key={item.anilistId} aria-label={`Show ${item.title}`} title={item.title} className={index === featuredIndex ? "selected" : ""} onClick={() => slide("hero", 1, () => setFeaturedIndex(index))}>{index === featuredIndex && <i onAnimationEnd={() => slide("hero", 1, () => setFeaturedIndex((index + 1) % featured.length))} />}</button>)}</div></>}
-        </section>
-        <div className="home-cols"><div className="home-main">{progress.length > 0 && <section className="section"><div className="section-heading"><h2>Continue watching</h2></div><ContinueCarousel>{progress.slice(0, 12).map(p => <ContinueCard key={p.anime.anilistId} anime={p.anime} episode={p.episode} currentTime={p.currentTime} durationSeconds={p.durationSeconds} blur={blur} onPlay={() => { setAutoWatch(p.anime.anilistId); openAnime(p.anime, p.episode); }} onRemove={() => setProgress(old => old.filter(x => x.anime.anilistId !== p.anime.anilistId))} />)}</ContinueCarousel></section>}<section className="section"><div className="section-heading"><div><span className="section-overline">WHAT PEOPLE ARE WATCHING</span><h2>Trending now</h2></div><button className="view-all" onClick={() => navigatePage("Browse")}>Browse titles</button></div>{loading ? <p className="empty">Loading trending anime…</p> : error ? <p className="empty">{error}</p> : renderAnime(trending.slice(4, 16), true)}</section><section className="section"><div className="section-heading"><h2>All time popular</h2></div>{renderAnime(ranked.popular, true)}</section><section className="section"><div className="section-heading"><h2>Top rated</h2></div>{renderAnime(ranked.top, true)}</section></div><div className="home-side"><aside className="top-rail"><h2>Top trending</h2>{trending.slice(0,10).map((item, i) => <button key={item.anilistId} style={{ animationDelay: `${i * 60}ms` }} onClick={() => openAnime(item)}><b>{i + 1}</b>{item.poster && <img src={item.poster} alt="" loading="lazy" />}<span><strong>{item.title}</strong><small>{item.score != null && <em style={ratingStyle(item.score)}>★ {item.score.toFixed(1)}</em>} {item.format && <span className="type-chip">{item.format.replace("_", " ")}</span>}</small></span></button>)}{!trending.length && <p className="empty">{loading ? "Loading…" : error || "Nothing to show yet."}</p>}</aside><aside className="top-rail up-rail"><header><h2>Upcoming releases</h2><button className="view-all" onClick={() => { navigatePage("Latest"); setLatestView("schedule"); }}>View all</button></header><UpcomingAgenda items={upcoming.slice(0, 6)} open={openAnime} />{!upcoming.length && <p className="empty">{loading ? "Loading…" : scheduleError || "Nothing scheduled."}</p>}</aside></div></div>
-        <section className="lc-home"><header><h2>Latest Episodes</h2><button className="view-all" onClick={() => { navigatePage("Latest"); setLatestView("recent"); }}>View All ›</button></header><LatestGrid latest={latest} open={openAnime} max={12} />{!latest.length && <p className="empty">{loading ? "Loading…" : error || "No episodes found."}</p>}</section></>
-      : active === "Latest" ? <Releases view={latestView} setView={setLatestView} latest={latest} upcoming={visibleUpcoming} days={scheduleDays} day={selectedScheduleDay} setDay={setSelectedScheduleDay} open={openAnime} loading={loading} error={error} scheduleError={scheduleError} />
-      : active === "Library" ? <section className="section library-page"><div className="section-heading"><div><span className="section-overline">YOUR COLLECTION</span><h2>My library</h2><p className="browse-hint">{filteredLibrary.length} of {savedAnime.length} titles · synced from your connected accounts</p></div></div>{savedAnime.length ? <><div className="library-status-tabs"><button className={libraryStatusFilter === "ALL" ? "selected" : ""} onClick={() => setLibraryStatusFilter("ALL")}>All <span>{savedAnime.length}</span></button><button className={libraryStatusFilter === "WATCHING" ? "selected" : ""} onClick={() => setLibraryStatusFilter("WATCHING")}>Watching <span>{libraryStatusCounts.WATCHING || 0}</span></button><button className={libraryStatusFilter === "COMPLETED" ? "selected" : ""} onClick={() => setLibraryStatusFilter("COMPLETED")}>Completed <span>{libraryStatusCounts.COMPLETED || 0}</span></button><button className={libraryStatusFilter === "ON_HOLD" ? "selected" : ""} onClick={() => setLibraryStatusFilter("ON_HOLD")}>On hold <span>{libraryStatusCounts.ON_HOLD || 0}</span></button><button className={libraryStatusFilter === "DROPPED" ? "selected" : ""} onClick={() => setLibraryStatusFilter("DROPPED")}>Dropped <span>{libraryStatusCounts.DROPPED || 0}</span></button><button className={libraryStatusFilter === "PLAN_TO_WATCH" ? "selected" : ""} onClick={() => setLibraryStatusFilter("PLAN_TO_WATCH")}>Plan to watch <span>{libraryStatusCounts.PLAN_TO_WATCH || 0}</span></button><button className={libraryStatusFilter === "UNASSIGNED" ? "selected" : ""} onClick={() => setLibraryStatusFilter("UNASSIGNED")}>Unassigned</button></div><div className="library-filters"><input aria-label="Search your library" value={librarySearch} onChange={e => setLibrarySearch(e.target.value)} placeholder="Search your library…"/><Select aria-label="Filter by genre" value={libraryGenreFilter} onChange={e => setLibraryGenreFilter(e.target.value)}><option value="ALL">All genres</option>{libraryGenres.map(genre => <option key={genre} value={genre}>{genre}</option>)}</Select><Select aria-label="Filter by year" value={libraryYearFilter} onChange={e => setLibraryYearFilter(e.target.value)}><option value="ALL">All years</option>{libraryYears.map(year => <option key={year} value={String(year)}>{year}</option>)}</Select><Select aria-label="Filter by season" value={librarySeasonFilter} onChange={e => setLibrarySeasonFilter(e.target.value)}><option value="ALL">All seasons</option>{librarySeasons.map(season => <option key={season} value={season.toUpperCase()}>{season}</option>)}</Select><Select aria-label="Filter by format" value={libraryFormatFilter} onChange={e => setLibraryFormatFilter(e.target.value)}><option value="ALL">All formats</option>{libraryFormats.map(format => <option key={format} value={format.toUpperCase()}>{format}</option>)}</Select><Select aria-label="Sort library" value={librarySort} onChange={e => setLibrarySort(e.target.value)}><option value="UPDATED">Recently updated</option><option value="TITLE">Title A–Z</option><option value="SCORE">Highest score</option><option value="YEAR">Newest year</option></Select><button className="library-reset" onClick={() => { setLibraryStatusFilter("ALL"); setLibraryGenreFilter("ALL"); setLibraryYearFilter("ALL"); setLibrarySeasonFilter("ALL"); setLibraryFormatFilter("ALL"); setLibrarySort("UPDATED"); setLibrarySearch(""); }}>Reset filters</button></div>{filteredLibrary.length ? renderAnime(filteredLibrary, true) : <p className="empty">No titles match these filters. Try changing or resetting them.</p>}</> : <p className="empty">Your library is empty. Connect AniList or MyAnimeList in Settings, or add anime manually from Browse.</p>}</section>
+      : active === "Browse" ? <Browse query={query} setQuery={setQuery} reset={resetBrowseFilters} tag={browseTag} clearTag={() => setBrowseTag("")}
+          pristine={!query.trim() && !browseTag && [browseGenre, browseSeason, browseYear, browseFormat, browseStatus].every(v => v === "ALL") && browseMinimumScore === "0" && browseMinimumPopularity === "0" && browseSort === "POPULARITY"}
+          total={searchTotal} results={results} loading={catalogueLoading} error={catalogueError} sentinel={searchSentinel} moreLoading={moreLoading} hasMore={searchHasMore}
+          trending={trending} popular={ranked.popular} latest={latest} cards={renderCards} grid={renderGrid} open={openAnime}
+          filters={[
+            { label: "Genre", value: browseGenre, set: setBrowseGenre, options: [["ALL", "All genres"], ...GENRES.map(g => [g, g] as [string, string])] },
+            { label: "Season", value: browseSeason, set: setBrowseSeason, options: [["ALL", "Any season"], ["WINTER", "Winter"], ["SPRING", "Spring"], ["SUMMER", "Summer"], ["FALL", "Fall"]] },
+            { label: "Year", value: browseYear, set: setBrowseYear, options: [["ALL", "Any year"], ...Array.from({ length: new Date().getFullYear() - 1938 }, (_, i) => String(new Date().getFullYear() + 1 - i)).map(y => [y, y] as [string, string])] },
+            { label: "Format", value: browseFormat, set: setBrowseFormat, options: [["ALL", "All formats"], ["TV", "TV"], ["TV_SHORT", "TV Short"], ["MOVIE", "Movie"], ["SPECIAL", "Special"], ["OVA", "OVA"], ["ONA", "ONA"], ["MUSIC", "Music"]] },
+            { label: "Release status", value: browseStatus, set: setBrowseStatus, options: [["ALL", "Any status"], ["RELEASING", "Releasing"], ["FINISHED", "Finished"], ["NOT_YET_RELEASED", "Not yet released"], ["HIATUS", "Hiatus"], ["CANCELLED", "Cancelled"]] },
+            { label: "Minimum score", value: browseMinimumScore, set: setBrowseMinimumScore, options: [["0", "Any score"], ["5", "5+"], ["6", "6+"], ["7", "7+"], ["8", "8+"], ["9", "9+"]] },
+            { label: "Popularity", value: browseMinimumPopularity, set: setBrowseMinimumPopularity, options: [["0", "Any popularity"], ["1000", "1,000+"], ["10000", "10,000+"], ["50000", "50,000+"], ["100000", "100,000+"]] },
+            { label: "Sort by", value: browseSort, set: setBrowseSort, options: [["POPULARITY", "Most popular"], ["SCORE", "Highest rated"], ["TRENDING", "Trending"], ["NEWEST", "Newest"], ["TITLE", "Title A–Z"]] },
+          ]} />
+      : active === "Home" ? <Home hero={<section className="ob-hero-section">
+        {loading || !featured.length ? <div className="featured-loading">{loading ? "Finding this week's trending anime…" : trending.length ? "Loading featured artwork…" : error ? `Could not load: ${error}. Check your connection and restart the app.` : "No featured titles right now."}</div> : <><div className="ob-hero-wrap"><Hero index={featuredIndex} direction={heroDirection} onSwipe={step => showHero(featuredIndex + step, step)} slide={(i, current) => { const item = featured[i]; return <>
+          <Backdrop image={item.banner || item.poster} trailer={current && trailers && !reducedMotion ? item.trailer : null} />
+          <div className="featured-copy"><AnimeTitleLogo id={item.anilistId} title={item.title} fallback={<h2>{item.title}</h2>} /><div className="featured-meta">{item.score != null && <span className="featured-score" style={ratingStyle(item.score!)}>★ {item.score!.toFixed(1)}</span>}<button type="button" title="Open this anime on AniList" onClick={() => void openUrl(`https://anilist.co/anime/${item.anilistId}`)}><SiteLogo name="AniList" />AniList</button>{item.year && <button type="button" onClick={() => browseFilter("year", String(item.year))}>{item.year}</button>}{item.format && <span>{item.format}</span>}{item.episodes?.total && <span>{item.episodes.total} episodes</span>}</div>
+            <div className="featured-genres"><div>{(item.genres || []).slice(0,4).map(genre => <button className="featured-genre" key={genre} onClick={() => browseBy(genre)}>{genre}</button>)}</div></div>
+            <p>{(item.synopsis || "Discover a series from this week's trending selection.").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").slice(0, 260)}{(item.synopsis || "").length > 260 ? "…" : ""}</p>
+            <div className="featured-actions"><button className="watch-button" onClick={() => openAnime(item)}>▶ View anime</button><StatusCircle anime={item} variant="button" className="featured-secondary" /></div>
+          </div></>; }} /><div className="featured-arrows"><button aria-label="Previous featured anime" onClick={() => showHero(featuredIndex - 1, -1)}>‹</button><button aria-label="Next featured anime" onClick={() => showHero(featuredIndex + 1, 1)}>›</button></div>
+        </div><div className="hero-dots">{featured.map((item, index) => <button key={item.anilistId} aria-label={`Show ${item.title}`} title={item.title} className={index === featuredIndex ? "selected" : ""} onClick={() => showHero(index, index < featuredIndex ? -1 : 1)}>{index === featuredIndex && <i onAnimationEnd={() => showHero(index + 1, 1)} />}</button>)}</div></>}
+        </section>}
+          continuing={continueCards} hasContinue={progress.length > 0} trending={trending.slice(0, 18)} popular={ranked.popular} top={ranked.top} rankedLoading={ranked.loading} rankedError={ranked.error} latest={latest} loading={loading} error={error}
+          seeds={[...progress.map(x => x.anime), ...favorites, ...library]} owned={library.map(x => x.anilistId)} cards={renderCards} open={openAnime} browse={() => go("Browse")} allLatest={() => go("Latest")} />
+      : active === "Latest" ? <Latest latest={latest} open={openAnime} loading={loading} error={error} retry={() => setReload(n => n + 1)} />
+      : active === "Upcoming" ? <Upcoming open={openAnime} />
+      : active === "Library" ? <Library library={library} favorites={favorites} history={history} continuing={continueCards} continueCount={progress.length} grid={renderGrid} open={openAnime} clearHistory={() => setHistory([])} />
       : <Settings tab={settingsTab} setTab={setSettingsTab}
-          appearance={{ theme, setTheme, custom, setCustom, customBackground, setCustomBackground, customAccent, setCustomAccent, reducedMotion, setReducedMotion, showAnimeLogo, setShowAnimeLogo, trailers, setTrailers, look, setLook, particles, setParticles }}
-          accounts={{ syncProgressEnabled, setSyncProgressEnabled, syncBusy, syncStatus, anilistConnected: Boolean(anilistToken), anilistName: anilistProfile?.name, connectAniList, disconnectAniList, syncAniListNow, malConnected: Boolean(malTokens), beginMalLogin, disconnectMal, syncMalNow, aniPmConnected, aniPmLoginBusy, aniPmLoginStatus, connectAniPm }}
-          discord={{ enabled: discordEnabled, setEnabled: setDiscordEnabled, connected: discordEnabled && discordReady, status: discordStatus }} />}
-      <footer className="footer"><span>ANI.PM</span><button className="footer-link" onClick={() => void openUrl("https://github.com/vyron333/pm.ani")}>github.com/vyron333/pm.ani</button><span>Media provided by ANI.PM · Unofficial third-party client</span></footer>
-    </div></main></div></ListContext.Provider>;
+          appearance={{ theme, setTheme, custom, setCustom, accent, customBackground, setCustomBackground, customAccent, setCustomAccent, reducedMotion, setReducedMotion, showAnimeLogo, setShowAnimeLogo, trailers, setTrailers, look, setLook, particles, setParticles }}
+          playback={{ blur, setBlur, skipFiller, setSkipFiller }}
+          syncBusy={syncBusy} syncStatus={syncStatus}
+          discord={{ enabled: discordEnabled, setEnabled: setDiscordEnabled, status: discordStatus }}
+          anilist={{ connected: Boolean(anilistToken), name: anilistProfile?.name, connect: connectAniList, disconnect: disconnectAniList, importNow: syncAniListNow, progress: syncAniList, setProgress: setSyncAniList }}
+          mal={{ connected: Boolean(malTokens), connect: beginMalLogin, disconnect: disconnectMal, importNow: syncMalNow, progress: syncMal, setProgress: setSyncMal }} />}
+          </div></main></div></ListContext.Provider>;
 }
 export default App;

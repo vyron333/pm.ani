@@ -16,7 +16,7 @@ export function log(level: string, ...parts: unknown[]) {
   if (logs.length > 150) logs.shift();
   queueMicrotask(() => listeners.forEach(f => f()));
 }
-const report = () => `ANI.PM diagnostics\n${navigator.userAgent}\nOnline: ${navigator.onLine}\n\n${logs.join("\n") || "No problems recorded."}`;
+const report = () => `ORBIT diagnostics\n${navigator.userAgent}\nOnline: ${navigator.onLine}\n\n${logs.join("\n") || "No problems recorded."}`;
 const copy = () => navigator.clipboard?.writeText(report()).catch(e => log("warn", "Copy failed", e));
 
 export function installDebugHooks() {
@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   componentDidCatch(error: Error, info: { componentStack?: string | null }) { log("crash", error, info.componentStack); }
   render() {
     if (!this.state.error) return this.props.children;
-    return <div className="ux-crash"><h1>ANI.PM hit a problem</h1><p>Reload to continue. If it happens again, copy the report and share it.</p>
+    return <div className="ux-crash"><h1>ORBIT encountered a problem</h1><p>Reload to continue. If it happens again, copy the report and share it.</p>
       <button className="ux-btn" onClick={() => location.reload()}>Reload</button> <button className="ux-btn" onClick={copy}>Copy report</button>
       <pre>{report()}</pre></div>;
   }
