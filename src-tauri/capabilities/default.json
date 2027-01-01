@@ -1,0 +1,43 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "drpc:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://www.animefillerlist.com/**"
+        },
+        {
+          "url": "https://graphql.anilist.co"
+        },
+        {
+          "url": "https://myanimelist.net/**"
+        },
+        {
+          "url": "https://api.myanimelist.net/**"
+        },
+        {
+          "url": "https://graphql.anilist.co/**"
+        }
+      ]
+    },
+    "allow-greet",
+    "allow-start-oauth-callback-server",
+    "allow-anilist-login",
+    "allow-anipm-login",
+    "allow-save-backup"
+  ],
+  "remote": {
+    "urls": [
+      "http://localhost:1420/*"
+    ]
+  }
+}

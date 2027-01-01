@@ -1,0 +1,10 @@
+Project archive contents
+
+The full Tauri desktop project is included in this archive:
+- src-tauri/Cargo.toml and Cargo.lock
+- src-tauri/src/lib.rs and src/main.rs
+- src-tauri/tauri.conf.json
+- src-tauri/capabilities/default.json
+
+OAuth now uses a loopback callback listener on 127.0.0.1:1421. Register the
+matching AniList and MyAnimeList redirect URLs in their developer applications.
