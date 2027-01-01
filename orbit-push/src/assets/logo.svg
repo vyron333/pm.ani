@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" role="img" aria-labelledby="title desc">
+<title id="title">ORBIT</title><desc id="desc">A purple and white Saturn planet with an orbital ring, beside the ORBIT wordmark.</desc>
+<defs>
+ <linearGradient id="planet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".48" stop-color="#d8caff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+ <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f0ff"/><stop offset=".45" stop-color="#a78bfa"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+ <clipPath id="planetClip"><circle cx="58" cy="59" r="27"/></clipPath>
+</defs>
+<g transform="translate(4 1)">
+ <ellipse cx="58" cy="59" rx="53" ry="17" transform="rotate(-24 58 59)" fill="none" stroke="#6d28d9" stroke-width="8" opacity=".5"/>
+ <path d="M7 72c10 12 28 18 49 18 24 0 47-9 58-22" fill="none" stroke="url(#ring)" stroke-width="7" stroke-linecap="round"/>
+ <circle cx="58" cy="59" r="27" fill="url(#planet)"/>
+ <g clip-path="url(#planetClip)" fill="none" stroke="#7546c9" stroke-width="3" opacity=".6">
+  <path d="M28 48c16 9 39 9 61-2M27 62c18 9 41 8 63-4M33 76c15 4 32 2 48-6"/>
+ </g>
+ <path d="M13 45c15-12 38-19 61-16" fill="none" stroke="#fff" stroke-width="2" opacity=".75"/>
+ <path d="M8 69c-4-9-2-19 4-27" fill="none" stroke="#c4b5fd" stroke-width="6" stroke-linecap="round"/>
+</g>
+<text x="132" y="78" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="56" font-weight="800" letter-spacing="7">ORBIT</text>
+<path d="M136 91h179" stroke="#8b5cf6" stroke-width="3" stroke-linecap="round"/>
+</svg>

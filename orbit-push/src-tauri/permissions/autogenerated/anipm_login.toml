@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-anipm-login"
+description = "Enables the anipm_login command without any pre-configured scope."
+commands.allow = ["anipm_login"]
+
+[[permission]]
+identifier = "deny-anipm-login"
+description = "Denies the anipm_login command without any pre-configured scope."
+commands.deny = ["anipm_login"]
